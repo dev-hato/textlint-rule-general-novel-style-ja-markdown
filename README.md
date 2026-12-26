@@ -24,7 +24,7 @@ npx textlint --rule general-novel-style-ja story.md
 
 ### 技術文書で使う場合
 
-段落の字下げが不要で、Issue番号やバージョン番号を漢数字に変換したくない場合は、`.textlintrc.json`で次の2項目を無効にします。
+段落の字下げを省き、西暦やバージョン番号など本文中の数字をそのまま残すには、`.textlintrc.json`で次の2項目を無効にします。
 
 ```json
 {
@@ -43,7 +43,7 @@ npx textlint --rule general-novel-style-ja story.md
 ## Markdownでの検査範囲
 
 引用ブロック内の段落、見出し、コードブロックは検査しません。
-段落内ではリンク先やインラインコードの文字列も検査対象です。
+句読点や記号の検査では、段落内のリンク先やインラインコードも対象です。
 
 ```markdown
 [参照。](https://example.com)と「同じ段落。」
