@@ -34,6 +34,21 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 で github.com/owner/repo/blob/main/__tests__/2024/test.js と //example.com/__tests__/123.md を456件確認。",
+            output: "　#123 で github.com/owner/repo/blob/main/__tests__/2024/test.js と //example.com/__tests__/123.md を四百五十六件確認。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の予算は<strong>100000</strong>万円と100000&nbsp;万円です。",
+            output: "　#123 の予算は<strong>100000</strong>万円と100000&nbsp;万円です。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　残りは...123件です。先着順です．123人が参加しました。",
+            output: "　残りは...百二十三件です。先着順です．百二十三人が参加しました。",
+            errors: [{ message }, { message }]
+        },
+        {
             text: "　#123 と **100000**万円 と 100000 万円 と .123.456",
             output: "　#123 と **100000**万円 と 100000 万円 と .123.456",
             errors: [{ message }, { message }, { message }]
