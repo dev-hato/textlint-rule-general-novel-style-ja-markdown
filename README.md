@@ -37,8 +37,13 @@ npx textlint --rule general-novel-style-ja story.md
 }
 ```
 
-設定ファイルを使う場合は`npx textlint README.md`で検査できます。
-自動修正はファイルを直接書き換えるため、`npx textlint --fix README.md`を実行した後は差分を確認してください。
+textlint 6.11.1では`.textlintrc.json`を自動で読み込まないため、設定ファイルを明示します。
+自動修正はファイルを直接書き換えます。実行後に差分を確認してください。
+
+```sh
+npx textlint --config .textlintrc.json README.md
+npx textlint --config .textlintrc.json --fix README.md
+```
 
 ## Markdownでの検査範囲
 
@@ -89,14 +94,19 @@ npx textlint --rule general-novel-style-ja story.md
 
 ## 開発
 
+[ルールのテスト](test/general-novel-style-test.js)では[ソース](src/general-novel-style.js)を読み込みます。利用者が読み込むのはビルド後の[JavaScript](lib/general-novel-style.js)です。
+両者で検査条件が違うと、再ビルドで自動修正の結果が変わります。
+たとえば`　[章](https://example.com/#123)は2024年公開。`では、`#123`を含む段落を一律に除外すると`2024`も検査されません。
+逆に段落全体の数字を変換すると、リンク先まで`#百二十三`に変わります。
+数字を含むリンクを扱う場合は、ビルド前後でリンク先と本文を分けて確認してください。
+
 ```sh
 npm install --ignore-scripts
 npm run build
 npm test
 ```
 
-[ソース](src/general-novel-style.js)を変更したら、`npm run build`で配布用の[JavaScript](lib/general-novel-style.js)とソースマップを再生成してください。
-[テスト](test/general-novel-style-test.js)では、検出した位置と自動修正後の文章を確認できます。
+ソースを変更したら、`npm run build`で再生成したJavaScriptとソースマップの差分も確認してください。
 
 ## ライセンス
 
