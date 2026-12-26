@@ -55,7 +55,7 @@ function toKanjiNumber(value, integer, fraction) {
 function isParsedDefinition(node) {
     if (!node.children || node.children.length < 2) return false;
     const [label, suffix] = node.children;
-    return !!label.identifier && /^:/.test(suffix.raw);
+    return label.referenceType === "shortcut" && !!label.identifier && /^:/.test(suffix.raw);
 }
 
 // 文字参照の前後でテキストが別のノードに分かれるため、段落単位でURLを探す。
@@ -70,6 +70,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     const htmlStarts = new Map();
     const autoLinks = [];
     const closingMarkers = new Map();
+    const markers = [];
     function hideMarkup(node) {
         // URLの一部分だけが自動リンクになることがある。URL全体を調べてから隠す。
         if (node.type === Syntax.Link && node.raw && !/^[<\[]/.test(node.raw)) {
@@ -101,6 +102,10 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
             const offset = paragraph.range[0];
             if (last.range[1] < node.range[1]) {
                 closingMarkers.set(last.range[1] - offset, node.range[0] - offset);
+                if (node.type === Syntax.Emphasis || node.type === Syntax.Strong || node.type === Syntax.Delete) {
+                    markers.push([node.range[0] - offset, node.children[0].range[0] - offset]);
+                    markers.push([last.range[1] - offset, node.range[1] - offset]);
+                }
             }
             node.children.forEach(hideMarkup);
         }
@@ -108,10 +113,14 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
 
     hideMarkup(paragraph);
     if (isParsedDefinition(paragraph)) {
-        const newline = text.indexOf("\n");
-        chars.fill(" ", 0, newline < 0 ? chars.length : newline);
+        // コロンの次の行にリンク先、その次の行にタイトルが置かれることがある。
+        const start = paragraph.children[0].range[1] - paragraph.range[0];
+        const definition = /^:[ \t]*(?:\r?\n[ \t]*)?[^\r\n]*(?:\r?\n[ \t]*["'(][^\r\n]*)?/.exec(text.slice(start));
+        if (definition) chars.fill(" ", 0, start + definition[0].length);
     }
     hideURLs(chars, closingMarkers);
+    // 強調の _ とユーザー名やリポジトリ名の一部である _ を区別する。
+    markers.forEach(([start, end]) => chars.fill(" ", start, end));
     const body = hideReferences(chars.join("")).split("");
     autoLinks.forEach(([start, end]) => {
         body.fill(" ", start - paragraph.range[0], end - paragraph.range[0]);
@@ -123,7 +132,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
 function hideURLs(chars, closingMarkers) {
     const source = chars.join("");
-    const urlStart = /\/\/(?=[^\s/])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|(?:(?:[\w-]{1,63}\.){1,10}[a-z]{2,63}|localhost|(?:\d{1,3}\.){3}\d{1,3})(?=\/|:\d|[?#])|git@[\w.-]+:)/gi;
+    const urlStart = /<[a-z][a-z\d+.-]{1,31}:|\/\/(?=[^\s/])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|magnet):|file:\/|data:(?=[\w.+;=\/-]*,)|www\.|(?:(?:[\w-]{1,63}\.){1,10}[a-z]{2,63}|localhost|(?:\d{1,3}\.){3}\d{1,3})(?=\/|:\d|[?#])|git@[\w.-]+:)/gi;
     const open = "([{（［｛「『【〈《〔＜“‘";
     const close = ")]}）］｝」』】〉》〕＞”’";
     const separator = /[\s<>"]/;
@@ -171,12 +180,21 @@ function hideReferences(source) {
         })
         .replace(commit, (ref, index, source) => {
             const before = source.slice(Math.max(0, index - 24), index);
+            if (/^\d+$/.test(ref) && /[件個行回本枚人台円日年]/.test(source.charAt(index + ref.length))) return ref;
             if (/(?:コミット|\bcommit|\bsha(?:-?1)?)(?:\s*(?:ID|hash|ハッシュ))?[はがの\s*_~:：]*$/i.test(before)) return blank(ref);
             const quantity = /^\d+(?:cc|cd|db)$/i.test(ref) || /^\d+[ABCF]$/.test(ref);
             if (/^\d+$/.test(ref) || (ref.length < 40 && quantity)) return ref;
             if (/[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index))) return ref;
             return blank(ref);
         });
+}
+
+// 強調記号や文字参照で分割された数の一部だけを漢数字にすると値が変わる。
+function isSplitNumber(text, range) {
+    const before = text.slice(Math.max(0, range[0] - 128), range[0]);
+    const after = text.slice(range[1]);
+    return /(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)(?:[*_~]|<\/?[\w-]+>)*$/i.test(before) ||
+        /^(?:[*_~]|<\/?[\w-]+>)*(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)/i.test(after);
 }
 
 function reporter(context, options = {}) {
@@ -323,8 +341,9 @@ function reporter(context, options = {}) {
                             const hasUnit = /^[\s*_~]*[十百千万億兆京垓]/.test(source.slice(range[1]));
                             // 後続の表示内容が検査対象外なら「万」などが含まれるか判断できない。
                             const next = text.slice(range[1]).search(/[^\s*_~]/);
-                            const hiddenUnit = integer.length > 4 && next >= 0 && source[range[1] + next] === " ";
-                            if (/[,，]/.test(s) || extra || hasUnit || hiddenUnit) return null;
+                            const hiddenUnit = next >= 0 && source[range[1] + next] === " " &&
+                                /[\[!&<`]/.test(text[range[1] + next]);
+                            if (/[,，]/.test(s) || extra || hasUnit || hiddenUnit || isSplitNumber(text, range)) return null;
                             // 整数部がない場合、文末のピリオドと区別できなければ修正しない。
                             if (!integer && range[0] > 0 && !/[\s*_~+＋−=＝:：、,，(（\[［「『-]/.test(text[range[0] - 1])) return null;
                             return fixer.replaceTextRange(range, toKanjiNumber(s, integer, fraction));

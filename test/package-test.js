@@ -34,6 +34,46 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　789 #123",
+            output: "　七百八十九 #123",
+            errors: [{ message }]
+        },
+        {
+            text: "　コミットは1234567件です。",
+            output: "　コミットは百二十三万四千五百六十七件です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 は1000[千円](u)と100[百万円](u)です。",
+            output: "　#123 は1000[千円](u)と100[百万円](u)です。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 の合計は123**456**円と100&#48;円です。",
+            output: "　#123 の合計は123**456**円と100&#48;円です。",
+            errors: [{ message }, { message }, { message }]
+        },
+        {
+            text: "　#123 と <file:/tmp/123> と456件。Data:123件。",
+            output: "　#123 と <file:/tmp/123> と四百五十六件。Data:百二十三件。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 と _GH-456_、_@user789_、_abc123def_ で345件",
+            output: "　#123 と _GH-456_、_@user789_、_abc123def_ で三百四十五件",
+            errors: [{ message }]
+        },
+        {
+            text: "[詳細][id]: 合計456件。\n\n[id]: /issues/123",
+            output: "[詳細][id]: 合計四百五十六件。\n\n[id]: /issues/123",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 [詳細][abc123] は456件。\n\n- [abc123]:\n  /issues/789\n  \"title123\"",
+            output: "　#123 [詳細][abc123] は四百五十六件。\n\n- [abc123]:\n  /issues/789\n  \"title123\"",
+            errors: [{ message }]
+        },
+        {
             text: "　#123 の予算は100000`万円`と100000![万](u)円です。",
             output: "　#123 の予算は100000`万円`と100000![万](u)円です。",
             errors: [{ message }, { message }]
