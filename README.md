@@ -1,203 +1,89 @@
 # textlint-rule-general-novel-style-ja-markdown
 
-[![textlint rule](https://img.shields.io/badge/textlint-fixable-green.svg?style=social)](https://textlint.github.io/) [![wercker status](https://app.wercker.com/status/b98b7501d0ba05f22cda981be6dde314/s/master "wercker status")](https://app.wercker.com/project/bykey/b98b7501d0ba05f22cda981be6dde314)
-
-[textlint](https://github.com/textlint/textlint) rule to follow general style of Japanese novels.
-This rule corresponds to markdown.
-
-日本の小説における一般的な作法に従うための textlint ルールです。
-Markdownに対応しています。
+日本語の小説向けに、段落の字下げや会話文の句読点、記号の使い方を検査する[textlint](https://github.com/textlint/textlint)ルールです。
+[原版](https://github.com/io-monad/textlint-rule-general-novel-style-ja)を基に、Markdownのリンクラベルが句読点で終わっても警告しないようにしています。
 
 ## インストール
 
-    npm install textlint-rule-general-novel-style-ja
+Markdown対応版はGitHubからインストールします。
+[パッケージ名](package.json)と設定に使うルール名は原版と共通です。
+npmのパッケージ名だけを指定すると原版が入ります。
+
+```sh
+npm install --save-dev textlint github:dev-hato/textlint-rule-general-novel-style-ja-markdown
+```
 
 ## 使い方
 
-    $ npm install textlint textlint-rule-general-novel-style-ja
-    $ textlint --rule general-novel-style-ja README.md
-
-## 適用される作法
-
-いずれも、設定によって無効化する事ができます。
-
-### 各段落の先頭に全角スペースまたは開き括弧のみを許可
-
-```
-　これは日本語の文章です。
-この行は行頭に全角スペースがありません。
-　だからエラーになってしまいます。
-「会話文は問題ありません」
+```sh
+npx textlint --rule general-novel-style-ja story.md
 ```
 
-```
-2:1  error  段落の先頭に許可されていない文字が存在しています
-```
+たとえば、`「驚いた！本当？」`の感嘆符の後ろに全角スペースが必要だと指摘します。
+`--fix`を付けると、`「驚いた！　本当？」`に修正します。
 
-行頭に許可される開き括弧は `「『【〈《（(“"‘'［[〔｛{＜<` のいずれかです。
+### 技術文書で使う場合
 
-許可される文字は `chars_leading_paragraph` 設定で変える事ができます。
+段落の字下げが不要で、Issue番号やバージョン番号を漢数字に変換したくない場合は、`.textlintrc.json`で次の2項目を無効にします。
 
-### 閉じ括弧の手前に句読点(。、)を置かない
-
-```
-「こんにちは、世界。」
-「世界に、こんにちは、」
-```
-
-```
-1:10  error  句読点(。、)が閉じ括弧の直前に存在しています
-2:11  error  句読点(。、)が閉じ括弧の直前に存在しています
-```
-
-### 疑問符(？)と感嘆符(！)の直後にスペースを置く
-
-```
-「こんにちは！世界」
-「こんにちは？世界」
-「スペースを一文字入れれば！　大丈夫」
-「閉じ括弧の前でも大丈夫！」
-「ビックリハテナ！？」
-```
-
-```
-1:7  error  感嘆符(！)・疑問符(？)の直後にスペースか閉じ括弧が必要です
-2:7  error  感嘆符(！)・疑問符(？)の直後にスペースか閉じ括弧が必要です
-```
-
-### 連続した三点リーダー(…)の数は偶数にする
-
-```
-「………なん…だと…」
-「……偶数個なら……大丈夫…………」
-```
-
-```
-1:2  error  連続した三点リーダー(…)の数が偶数ではありません
-1:7  error  連続した三点リーダー(…)の数が偶数ではありません
-1:10 error  連続した三点リーダー(…)の数が偶数ではありません
-```
-
-### 連続したダッシュ(―)の数は偶数にする
-
-```
-「一体いつから―――奇数個でも大丈夫だと錯覚していた――？」
-「偶数個なら――――大丈夫」
-```
-
-```
-1:8  error  連続したダッシュ(―)の数が偶数ではありません
-```
-
-### 連続した句読点(。、)を許可しない
-
-```
-「句読点は、、、一つに限る。。。」
-　正しい文章なら、大丈夫。
-```
-
-```
-1:6  error  連続した句読点(。、)が使われています
-1:14 error  連続した句読点(。、)が使われています
-```
-
-### 連続した中黒(・)を許可しない
-
-```
-「ちゃんと・・・三点リーダーを・・・使おう」
-「単語の・区切りなら・大丈夫」
-```
-
-```
-1:6  error  連続した中黒(・)が使われています
-1:16 error  連続した中黒(・)が使われています
-```
-
-### 連続した長音符(ー)を許可しない
-
-```
-「長音符はーーーーダッシュじゃない」
-「伸ばすだけならー大丈夫ー」
-```
-
-```
-1:6  error  連続した長音符(ー)が使われています
-```
-
-### マイナス記号(−)は数字の前にしか許可しない
-
-```
-「マイナス記号も−−ダッシュじゃない」
-「数字の前なら３−２＝１大丈夫」
-```
-
-```
-1:9  error  マイナス記号(−)の直後が数字ではありません
-1:10 error  マイナス記号(−)の直後が数字ではありません
-```
-
-### アラビア数字は最大桁数までしか許可しない
-
-```
-「２０１６年、長いアラビア数字は禁止された」
-「半角の2016年でもダメ」
-「２桁までなら大丈夫。５０、８０、よろこんで」
-```
-
-```
-1:2  error  2桁を超えるアラビア数字が使われています
-2:5  error  2桁を超えるアラビア数字が使われています
-```
-
-最大桁数は `max_arabic_numeral_digits` 設定で変更できます。
-
-## 設定
-
-`.textlintrc` に設定を記述します。詳しくは textlint のドキュメントを参照してください。
-
-以下がデフォルトの設定です。
-
-```js
+```json
 {
     "rules": {
         "general-novel-style-ja": {
-            // 各段落の先頭に許可する文字 (false: チェックしない)
-            "chars_leading_paragraph": "　「『【〈《（(“\"‘'［[〔｛{＜<",
-            // 閉じ括弧の手前に句読点(。、)を置かない
-            "no_punctuation_at_closing_quote": true,
-            // 疑問符(？)と感嘆符(！)の直後にスペースを置く
-            "space_after_marks": true,
-            // 連続した三点リーダー(…)の数は偶数にする
-            "even_number_ellipsises": true,
-            // 連続したダッシュ(―)の数は偶数にする
-            "even_number_dashes": true,
-            // 連続した句読点(。、)を許可しない
-            "appropriate_use_of_punctuation": true,
-            // 連続した中黒(・)を許可しない
-            "appropriate_use_of_interpunct": true,
-            // 連続した長音符(ー)を許可しない
-            "appropriate_use_of_choonpu": true,
-            // マイナス記号(−)は数字の前にしか許可しない
-            "appropriate_use_of_minus_sign": true,
-            // アラビア数字の桁数は2桁まで (false: チェックしない)
-            "max_arabic_numeral_digits": 2
+            "chars_leading_paragraph": false,
+            "max_arabic_numeral_digits": false
         }
     }
 }
 ```
 
-## テスト
+設定ファイルを使う場合は`npx textlint README.md`で検査できます。
+自動修正はファイルを直接書き換えるため、`npx textlint --fix README.md`を実行した後は差分を確認してください。
 
-    npm test
+## Markdownでの検査範囲
 
-## Contributing
+引用ブロック内の段落、見出し、コードブロックは検査しません。
+段落内ではリンク先やインラインコードの文字列も検査対象です。
 
-1. Fork it!
-2. Create your feature branch: `git checkout -b my-new-feature`
-3. Commit your changes: `git commit -am 'Add some feature'`
-4. Push to the branch: `git push origin my-new-feature`
-5. Submit a pull request :D
+```markdown
+[参照。](https://example.com)と「同じ段落。」
 
-## License
+「次の段落。」
+```
 
-MIT (See LICENSE)
+リンクラベルが`。`か`、`で終わる場合、閉じ括弧直前の句読点の検査を**その段落全体**で省きます。
+上の例では`「同じ段落。」`はそのまま残り、`「次の段落。」`だけが`「次の段落」`に変わります。
+感嘆符の後の空白など、他の検査は引き続き行います。
+
+## 設定項目
+
+すべての検査は既定で有効です。各項目に`false`を指定すると、その検査を無効にできます。
+字下げに使える文字の一覧など、厳密な条件は[実装](src/general-novel-style.js)を参照してください。
+
+| 項目                              | 検査と自動修正                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `chars_leading_paragraph`         | 段落の先頭に全角スペースか開き括弧を許可。許可する文字を文字列で指定すると、修正時には先頭の1文字を挿入 |
+| `no_punctuation_at_closing_quote` | 閉じ括弧の直前にある`。`と`、`を削除                                                                    |
+| `space_after_marks`               | `！`と`？`の後に全角スペースを挿入。段落末や閉じ括弧、`！`、`？`の直前は除外                            |
+| `even_number_ellipsises`          | 三点リーダー`…`が奇数個続く場合に1個追加                                                                |
+| `even_number_dashes`              | ダッシュ`―`が奇数個続く場合に1個追加                                                                    |
+| `appropriate_use_of_punctuation`  | `。。`や`、、`など同じ句読点の連続を三点リーダーに置換                                                  |
+| `appropriate_use_of_interpunct`   | 連続する中黒`・`を三点リーダーに置換                                                                    |
+| `appropriate_use_of_choonpu`      | 連続する長音符`ー`をダッシュに置換                                                                      |
+| `appropriate_use_of_minus_sign`   | 数字や一部の漢数字の直前以外にあるマイナス記号`−`を長音符に置換                                         |
+| `max_arabic_numeral_digits`       | 半角・全角の整数部と小数部を別々に数え、上限（既定は2桁）を超えた数値を漢数字に変換                     |
+
+## 開発
+
+```sh
+npm install --ignore-scripts
+npm run build
+npm test
+```
+
+[ソース](src/general-novel-style.js)を変更したら、`npm run build`で配布用の[JavaScript](lib/general-novel-style.js)とソースマップを再生成してください。
+[テスト](test/general-novel-style-test.js)では、検出した位置と自動修正後の文章を確認できます。
+
+## ライセンス
+
+[MIT](LICENSE)

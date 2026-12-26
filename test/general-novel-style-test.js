@@ -10,6 +10,8 @@ tester.run("general-novel-style", rule, {
         "「こんにちは、世界」",
         "[こんにちは、世界。](https://example.com)",
         "[こんにちは、世界、](https://example.com)",
+        "# 見出し。。。\n\n> 「引用。」\n\n```\nコード。。。\n```",
+        "[参照。](https://example.com)と「同じ段落。」",
         "「これはペンですか？　いや、ペンであるはずがない！」",
         "「…………なん……だと……」",
         "『一体いつから――――ペンであると錯覚していた――？』",
@@ -61,6 +63,26 @@ tester.run("general-novel-style", rule, {
         }
     ],
     invalid: [
+        {
+            text: "[参照。](https://example.com)\n\n「次の段落。」",
+            output: "[参照。](https://example.com)\n\n「次の段落」",
+            errors: [
+                {
+                    message: "句読点(。、)が閉じ括弧の直前に存在しています",
+                    line: 3,
+                    column: 6
+                }
+            ]
+        },
+        {
+            text: "[参照、](https://example.com)と「本当？はい」",
+            output: "[参照、](https://example.com)と「本当？　はい」",
+            errors: [
+                {
+                    message: "感嘆符(！)・疑問符(？)の直後にスペースか閉じ括弧が必要です"
+                }
+            ]
+        },
         {
             text: "＃日本語の小説のテストです。",
             output: "　＃日本語の小説のテストです。",
