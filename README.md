@@ -50,6 +50,10 @@ npx textlint --config .textlintrc.json --fix README.md
 引用ブロック内の段落、見出し、コードブロックは検査しません。
 句読点や記号の検査では、段落内のリンク先やインラインコードも対象です。
 
+GitHubからインストールした場合も、既定の`--fix`でリンク先の数字が漢数字に変わり、リンクが切れることがあります。
+桁数検査がリンク先にも適用されると、`[章](https://example.com/2024)`のURLの末尾が`/二千二十四`に変わります。
+数字を含むリンクやGitHubのIssue番号を残すには、[技術文書向けの設定](#技術文書で使う場合)のように`max_arabic_numeral_digits`を`false`にしてください。
+
 ```markdown
 [参照。](https://example.com)と「同じ段落。」
 
