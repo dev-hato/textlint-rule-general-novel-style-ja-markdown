@@ -33,39 +33,67 @@ function repeat(str, n) {
     return arr.join("");
 }
 
+// kansuji は 100000 を「十」と変換するため、万以上の単位は4桁ごとに付ける。
+function toKanjiNumber(value, integer, fraction) {
+    const units = ["", "万", "億", "兆", "京", "垓"];
+    if (integer.length > units.length * 4) {
+        return kansuji(value, { wide: true, unit: false });
+    }
+    let result = "";
+    for (let end = integer.length, i = 0; end > 0; end -= 4, i++) {
+        const group = integer.slice(Math.max(0, end - 4), end);
+        if (/[1-9１-９]/.test(group)) {
+            result = kansuji(group, { wide: true }) + units[i] + result;
+        }
+    }
+    const decimal = fraction ? "・" + kansuji(fraction, { wide: true, unit: false }) : "";
+    return (result || "〇") + decimal;
+}
+
 // 文字参照の前後でテキストが別のノードに分かれるため、段落単位でURLを探す。
 // 本文以外は同じ長さの空白で置き換え、修正位置を元のテキストに合わせる。
-function textForNumbers(paragraph, text, Syntax) {
-    const chars = text.split("");
-    const ignored = [
-        Syntax.Link, Syntax.LinkReference || "linkReference",
-        Syntax.Image, Syntax.ImageReference || "imageReference",
-        Syntax.Code, Syntax.Html,
-    ];
+function textForNumbers(paragraph, text, Syntax, definitions) {
+    const ignored = [Syntax.Link, Syntax.Image, Syntax.Code, Syntax.Html];
+    const references = [Syntax.LinkReference || "linkReference", Syntax.ImageReference || "imageReference"];
     function hideMarkup(node) {
-        if (ignored.indexOf(node.type) !== -1) {
+        // textlint 6 では [123円] も定義の有無にかかわらず参照ノードになる。
+        const isLink = references.indexOf(node.type) !== -1 && definitions.has(node.identifier);
+        if (isLink || ignored.indexOf(node.type) !== -1) {
             chars.fill(" ", node.range[0] - paragraph.range[0], node.range[1] - paragraph.range[0]);
         } else if (node.children) {
             node.children.forEach(hideMarkup);
         }
     }
-    hideMarkup(paragraph);
 
     const blank = ref => repeat(" ", ref.length);
     const characterReference = /&#(?:[0-9]+|x[0-9a-f]+);/gi;
-    // URL内の括弧は対で残し、URLを囲む閉じ括弧の後ろは本文として検査する。
-    const url = /\b(?:https?:\/\/|www\.)(?:\([^()\s]*\)|[^\s<>"()（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；])+/gi;
+    // テキスト中のURLは、対応する開き括弧のない閉じ括弧で区切る。
+    const url = /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|git@[\w.-]+:)[^\s<>"“”‘’（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]+/gi;
+    function hideURL(ref) {
+        let depth = 0;
+        for (let i = 0; i < ref.length; i++) {
+            if (ref[i] === "(") depth++;
+            if (ref[i] === ")" && --depth < 0) return blank(ref.slice(0, i)) + ref.slice(i);
+        }
+        return blank(ref);
+    }
+    // git@host:path は @ の前後だけがメールのリンクになることがある。
+    const chars = text.replace(url, hideURL).split("");
+    hideMarkup(paragraph);
+
     const issue = /(?:\b[\w-]+\/[\w.-]+)?#\d+|\bGH-\d+/gi;
     const mentionOrAddress = /(?:\b[\w.%+-]+(?:\/[\w.-]+)?)?@[\w.-]+(?:\/[\w.-]+)?/g;
-    // 数字だけの値や小数の一部をコミットIDとみなさない。
-    const commit = /\b(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b/gi;
-    return chars.join("").replace(url, blank)
+    // 短い16進数のうち、数字だけの値や単位付きの量、小数の一部は本文とみなす。
+    const commit = /\b[a-f\d]{7,40}\b/gi;
+    return chars.join("")
         .replace(characterReference, blank)
         .replace(issue, blank)
         .replace(mentionOrAddress, blank)
-        .replace(commit, (ref, index, source) =>
-            /[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index)) ? ref : blank(ref)
-        );
+        .replace(commit, (ref, index, source) => {
+            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+(?:cc|db|[a-f])$/i.test(ref))) return ref;
+            if (/[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index))) return ref;
+            return blank(ref);
+        });
 }
 
 function reporter(context, options = {}) {
@@ -83,7 +111,17 @@ function reporter(context, options = {}) {
 
     let helper = new RuleHelper(context);
     let {Syntax, RuleError, fixer, report, getSource} = context;
+    const definitions = new Set();
     return {
+        [Syntax.Document](root) {
+            if (typeof maxArabicNumeralDigits !== "number") return;
+            definitions.clear();
+            function collect(node) {
+                if (node.type === (Syntax.Definition || "definition")) definitions.add(node.identifier);
+                if (node.children) node.children.forEach(collect);
+            }
+            collect(root);
+        },
         [Syntax.Paragraph](node) {
             if (helper.isChildNode(node, [Syntax.BlockQuote])) {
                 return;
@@ -183,12 +221,13 @@ function reporter(context, options = {}) {
 
                 if (typeof maxArabicNumeralDigits === "number") {
                     reportMatches({
-                        source: textForNumbers(node, text, Syntax),
+                        source: textForNumbers(node, text, Syntax, definitions),
                         pattern: /([0-9０-９]+)(?:[.．]([0-9０-９]+))?/g,
                         test: (s, integer, fraction = "") =>
                             integer.length > maxArabicNumeralDigits || fraction.length > maxArabicNumeralDigits,
                         message: `${maxArabicNumeralDigits}桁を超えるアラビア数字が使われています`,
-                        fixer: (range, s) => fixer.replaceTextRange(range, kansuji(s, { wide: true })),
+                        fixer: (range, s, integer, fraction) =>
+                            fixer.replaceTextRange(range, toKanjiNumber(s, integer, fraction)),
                     });
                 }
                 resolve();

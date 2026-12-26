@@ -9,6 +9,9 @@ const message = "2桁を超えるアラビア数字が使われています";
 
 const cases = {
     valid: [
+        // GitHubの自動リンクは、空白がなければ末尾の日本語もURLに含む。
+        "　「https://example.com/123」は456件です。",
+        "　https://example.com/123。次は456件です。",
         "　Issue #123、GH-456、org123/repo456#789",
         "　#123 と org123/repo456@abc123def、abc123def、@user123",
         "　#123 と @org123/team456",
@@ -26,6 +29,48 @@ const cases = {
         }
     ],
     invalid: [
+        {
+            text: "　[123円] と [456円] と ![789円]\n\n[456円]: /456",
+            output: "　[百二十三円] と [456円] と ![七百八十九円]\n\n[456円]: /456",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 の残高は１２３４５６７８９０１２３４５６７８９０１２３４５円。",
+            output: "　#123 の残高は一二三四五六七八九〇一二三四五六七八九〇一二三四五円。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と git@github.com:org123/repo456.git と ssh://git@github.com/org123/repo456.git の合計は789件です。",
+            output: "　#123 と git@github.com:org123/repo456.git と ssh://git@github.com/org123/repo456.git の合計は七百八十九件です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　参照先“https://example.com/123”は456件です。",
+            output: "　参照先“https://example.com/123”は四百五十六件です。",
+            ext: ".txt",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と https://example.com/a(b(c)d)/456 の合計は789件です。",
+            output: "　#123 と https://example.com/a(b(c)d)/456 の合計は七百八十九件です。",
+            ext: ".txt",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の予算は100000円です。",
+            output: "　#123 の予算は十万円です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と １００００００００１．２３ と 1200034005600007800",
+            output: "　#123 と 十億一・二三 と 百二十京三十四兆五十六億七千八百",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　体積は10000ccです。",
+            output: "　体積は一万ccです。",
+            errors: [{ message }]
+        },
         {
             text: "　体積は123.456789ccです。",
             output: "　体積は百二十三・四五六七八九ccです。",
