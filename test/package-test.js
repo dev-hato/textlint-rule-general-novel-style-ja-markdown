@@ -34,6 +34,31 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 の予算は100000`万円`と100000![万](u)円です。",
+            output: "　#123 の予算は100000`万円`と100000![万](u)円です。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　参照先は #123．456人。先着順です[注](u)．123人が参加しました。",
+            output: "　参照先は #123．456人。先着順です[注](u)．123人が参加しました。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 と Commit ID: 1234567 と コミット ID: 1234567 は456件",
+            output: "　#123 と Commit ID: 1234567 と コミット ID: 1234567 は四百五十六件",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の作成者 41898282+github-actions[bot]@users.noreply.github.com と user123@[IPv6:2001:db8::1] は456件",
+            output: "　#123 の作成者 41898282+github-actions[bot]@users.noreply.github.com と user123@[IPv6:2001:db8::1] は四百五十六件",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 [詳細][abc123] は456件。\n\n- [abc123]: /issues/789",
+            output: "　#123 [詳細][abc123] は四百五十六件。\n\n- [abc123]: /issues/789",
+            errors: [{ message }]
+        },
+        {
             text: "　#123 の修正コミットは 1234567 です。コミット **1234567** で456件修正。",
             output: "　#123 の修正コミットは 1234567 です。コミット **1234567** で四百五十六件修正。",
             errors: [{ message }]
