@@ -33,19 +33,39 @@ function repeat(str, n) {
     return arr.join("");
 }
 
-// Markdownの構文木でリンクにならない参照もある。置換位置は元のテキストに合わせる。
-function maskReferences(text) {
+// 文字参照の前後でテキストが別のノードに分かれるため、段落単位でURLを探す。
+// 本文以外は同じ長さの空白で置き換え、修正位置を元のテキストに合わせる。
+function textForNumbers(paragraph, text, Syntax) {
+    const chars = text.split("");
+    const ignored = [
+        Syntax.Link, Syntax.LinkReference || "linkReference",
+        Syntax.Image, Syntax.ImageReference || "imageReference",
+        Syntax.Code, Syntax.Html,
+    ];
+    function hideMarkup(node) {
+        if (ignored.indexOf(node.type) !== -1) {
+            chars.fill(" ", node.range[0] - paragraph.range[0], node.range[1] - paragraph.range[0]);
+        } else if (node.children) {
+            node.children.forEach(hideMarkup);
+        }
+    }
+    hideMarkup(paragraph);
+
     const blank = ref => repeat(" ", ref.length);
     const characterReference = /&#(?:[0-9]+|x[0-9a-f]+);/gi;
-    // プレーンテキストではURLの直後に空白を置かず本文を続ける場合もある。
-    const url = /\b(?:https?:\/\/|www\.)[^\s<>"（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]+/gi;
-    const githubReference = /(?:\b[\w-]+\/[\w.-]+)?(?:#\d+|@[\w-]+(?:\/[\w.-]+)?)|\bGH-\d+/gi;
-    // 数字だけの文字列は通常の数として検査する。
+    // URL内の括弧は対で残し、URLを囲む閉じ括弧の後ろは本文として検査する。
+    const url = /\b(?:https?:\/\/|www\.)(?:\([^()\s]*\)|[^\s<>"()（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；])+/gi;
+    const issue = /(?:\b[\w-]+\/[\w.-]+)?#\d+|\bGH-\d+/gi;
+    const mentionOrAddress = /(?:\b[\w.%+-]+(?:\/[\w.-]+)?)?@[\w.-]+(?:\/[\w.-]+)?/g;
+    // 数字だけの値や小数の一部をコミットIDとみなさない。
     const commit = /\b(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b/gi;
-    return text.replace(url, blank)
+    return chars.join("").replace(url, blank)
         .replace(characterReference, blank)
-        .replace(githubReference, blank)
-        .replace(commit, blank);
+        .replace(issue, blank)
+        .replace(mentionOrAddress, blank)
+        .replace(commit, (ref, index, source) =>
+            /[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index)) ? ref : blank(ref)
+        );
 }
 
 function reporter(context, options = {}) {
@@ -72,10 +92,10 @@ function reporter(context, options = {}) {
             return new Promise((resolve, reject) => {
                 const text = getSource(node);
 
-                const reportMatches = ({pattern, test, message, indexer, fixer}) => {
+                const reportMatches = ({pattern, test, message, indexer, fixer, source = text}) => {
                     let matches;
                     pattern.lastIndex = 0;
-                    while (matches = pattern.exec(text)) {
+                    while (matches = pattern.exec(source)) {
                         if (!test || test.apply(null, matches)) {
                             const range = [matches.index, matches.index + matches[0].length];
                             const args  = [range].concat(matches);
@@ -161,32 +181,18 @@ function reporter(context, options = {}) {
                     });
                 }
 
+                if (typeof maxArabicNumeralDigits === "number") {
+                    reportMatches({
+                        source: textForNumbers(node, text, Syntax),
+                        pattern: /([0-9０-９]+)(?:[.．]([0-9０-９]+))?/g,
+                        test: (s, integer, fraction = "") =>
+                            integer.length > maxArabicNumeralDigits || fraction.length > maxArabicNumeralDigits,
+                        message: `${maxArabicNumeralDigits}桁を超えるアラビア数字が使われています`,
+                        fixer: (range, s) => fixer.replaceTextRange(range, kansuji(s, { wide: true })),
+                    });
+                }
                 resolve();
             });
-        },
-
-        // 数字は段落内の本文だけを調べ、リンク先や参照ラベルを変更しない。
-        [Syntax.Str](node) {
-            if (typeof maxArabicNumeralDigits !== "number" ||
-                !helper.isChildNode(node, [Syntax.Paragraph]) ||
-                helper.isChildNode(node, [Syntax.BlockQuote, Syntax.Link, Syntax.LinkReference || "linkReference"])) {
-                return;
-            }
-
-            const text = maskReferences(getSource(node));
-            const numbers = /([0-9０-９]+)(?:[.．]([0-9０-９]+))?/g;
-            let match;
-            while (match = numbers.exec(text)) {
-                const [value, integer, fraction = ""] = match;
-                if (integer.length <= maxArabicNumeralDigits && fraction.length <= maxArabicNumeralDigits) {
-                    continue;
-                }
-                const range = [match.index, numbers.lastIndex];
-                report(node, new RuleError(`${maxArabicNumeralDigits}桁を超えるアラビア数字が使われています`, {
-                    index: match.index,
-                    fix: fixer.replaceTextRange(range, kansuji(value, { wide: true }))
-                }));
-            }
         }
     };
 }

@@ -27,6 +27,33 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　体積は123.456789ccです。",
+            output: "　体積は百二十三・四五六七八九ccです。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と www.example.com/a?x=123&amp;y=456 と 789件",
+            output: "　#123 と www.example.com/a?x=123&amp;y=456 と 七百八十九件",
+            errors: [{ message }]
+        },
+        {
+            text: "　参照先 (https://example.com/path(123))は456件です。",
+            output: "　参照先 (https://example.com/path(123))は四百五十六件です。",
+            ext: ".txt",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と user123@abc123def、user123@example.com と 456件",
+            output: "　#123 と user123@abc123def、user123@example.com と 四百五十六件",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と user123@abc123def、user123@example.com と 456件",
+            output: "　#123 と user123@abc123def、user123@example.com と 四百五十六件",
+            ext: ".txt",
+            errors: [{ message }]
+        },
+        {
             text: "　Issue #123 と &#x3000; と 456件です。",
             output: "　Issue #123 と &#x3000; と 四百五十六件です。",
             errors: [{ message, line: 1, column: 26 }]
