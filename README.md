@@ -1,7 +1,7 @@
 # textlint-rule-general-novel-style-ja-markdown
 
 日本語の小説向けに、段落の字下げや会話文の句読点、記号の使い方を検査する[textlint](https://github.com/textlint/textlint)ルールです。
-[原版](https://github.com/io-monad/textlint-rule-general-novel-style-ja)を基に、インラインリンクの表示名の末尾にある句読点を残せるようにしています。
+[原版](https://github.com/io-monad/textlint-rule-general-novel-style-ja)を基に、1行で書いたインラインリンクの表示名が句読点で終わる場合に対応しています。
 
 ## インストール
 
@@ -51,13 +51,13 @@ npx textlint --rule general-novel-style-ja story.md
 「次の段落。」
 ```
 
-インラインリンク`[表示名](URL)`の表示名が`。`か`、`で終わると、閉じ括弧直前の句読点の検査を**その段落全体**で省きます。
+`[参照。](URL)`のように、インラインリンクを1行で書き、表示名を`。`か`、`で終えると、閉じ括弧直前の句読点の検査を**その段落全体**で省きます。
 上の例では`「同じ段落。」`はそのまま残り、`「次の段落。」`だけが`「次の段落」`に変わります。
 感嘆符の後の空白など、他の検査は引き続き行います。
 
-### 参照形式のリンクを使う場合
+### 複数行のリンクと参照形式のリンク
 
-参照形式のリンクだけでは、この例外の条件を満たしません。
+表示名からリンク先までの間に改行がある場合や、参照形式で書いた場合は、この例外の対象になりません。
 次の例で`--fix`を実行すると、本文だけが`[参照][]`に変わり、定義名と一致しなくなるためリンクが切れます。
 
 ```markdown
@@ -66,7 +66,7 @@ npx textlint --rule general-novel-style-ja story.md
 [参照。]: https://example.com
 ```
 
-句点を残すには、インラインリンクにするか、`.textlintrc.json`で`no_punctuation_at_closing_quote`を`false`にします。
+句点を残すには、1行のインラインリンクにするか、`.textlintrc.json`で`no_punctuation_at_closing_quote`を`false`にします。
 後者は会話文などの閉じ括弧の前でも句読点を残します。
 
 ## 設定項目

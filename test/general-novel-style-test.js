@@ -13,6 +13,10 @@ tester.run("general-novel-style", rule, {
         "# 見出し。。。\n\n> 「引用。」\n\n```\nコード。。。\n```",
         "[参照。](https://example.com)と「同じ段落。」",
         {
+            text: "[参照。](\nhttps://example.com)と「同じ段落。」",
+            options: { "no_punctuation_at_closing_quote": false }
+        },
+        {
             text: "[参照。][]\n\n[参照。]: https://example.com",
             options: { "no_punctuation_at_closing_quote": false }
         },
