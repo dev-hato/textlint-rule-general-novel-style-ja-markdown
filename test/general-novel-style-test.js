@@ -12,6 +12,10 @@ tester.run("general-novel-style", rule, {
         "[こんにちは、世界、](https://example.com)",
         "# 見出し。。。\n\n> 「引用。」\n\n```\nコード。。。\n```",
         "[参照。](https://example.com)と「同じ段落。」",
+        {
+            text: "[参照。][]\n\n[参照。]: https://example.com",
+            options: { "no_punctuation_at_closing_quote": false }
+        },
         "「これはペンですか？　いや、ペンであるはずがない！」",
         "「…………なん……だと……」",
         "『一体いつから――――ペンであると錯覚していた――？』",
