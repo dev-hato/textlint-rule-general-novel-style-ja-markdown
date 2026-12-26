@@ -53,11 +53,18 @@ function toKanjiNumber(value, integer, fraction) {
 // 文字参照の前後でテキストが別のノードに分かれるため、段落単位でURLを探す。
 // 本文以外は同じ長さの空白で置き換え、修正位置を元のテキストに合わせる。
 function textForNumbers(paragraph, text, Syntax, definitions) {
-    const ignored = [Syntax.Link, Syntax.Image, Syntax.Code, Syntax.Html];
+    const chars = text.split("");
+    const ignored = [
+        Syntax.Link, Syntax.Image, Syntax.Code, Syntax.Html,
+        Syntax.FootnoteReference || "footnoteReference",
+    ];
     const references = [Syntax.LinkReference || "linkReference", Syntax.ImageReference || "imageReference"];
     function hideMarkup(node) {
+        // git@host:path の先頭がメールリンクになっても、パスを含めて後段で処理する。
+        if (node.type === Syntax.Link && /^git@[\w.-]+$/i.test(node.raw)) return;
         // textlint 6 では [123円] も定義の有無にかかわらず参照ノードになる。
-        const isLink = references.indexOf(node.type) !== -1 && definitions.has(node.identifier);
+        const isLink = references.indexOf(node.type) !== -1 &&
+            (definitions.has(node.identifier) || /^\^/.test(node.identifier));
         if (isLink || ignored.indexOf(node.type) !== -1) {
             chars.fill(" ", node.range[0] - paragraph.range[0], node.range[1] - paragraph.range[0]);
         } else if (node.children) {
@@ -67,30 +74,35 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
 
     const blank = ref => repeat(" ", ref.length);
     const characterReference = /&#(?:[0-9]+|x[0-9a-f]+);/gi;
-    // テキスト中のURLは、対応する開き括弧のない閉じ括弧で区切る。
-    const url = /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|git@[\w.-]+:)[^\s<>"“”‘’（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]+/gi;
-    function hideURL(ref) {
-        let depth = 0;
-        for (let i = 0; i < ref.length; i++) {
-            if (ref[i] === "(") depth++;
-            if (ref[i] === ")" && --depth < 0) return blank(ref.slice(0, i)) + ref.slice(i);
-        }
-        return blank(ref);
-    }
-    // git@host:path は @ の前後だけがメールのリンクになることがある。
-    const chars = text.replace(url, hideURL).split("");
     hideMarkup(paragraph);
 
-    const issue = /(?:\b[\w-]+\/[\w.-]+)?#\d+|\bGH-\d+/gi;
+    // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
+    const source = chars.join("");
+    const urlStart = /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|git@[\w.-]+:)/gi;
+    const separator = /[\s<>"“”‘’（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]/;
+    let match;
+    while ((match = urlStart.exec(source))) {
+        let depth = 0;
+        let end = urlStart.lastIndex;
+        while (end < source.length && !separator.test(source[end])) {
+            if (source[end] === "(") depth++;
+            if (source[end] === ")" && --depth < 0) break;
+            end++;
+        }
+        chars.fill(" ", match.index, end);
+        urlStart.lastIndex = end;
+    }
+
+    const issueOrColor = /(?:\b[\w-]+\/[\w.-]+)?#(?:[a-f\d]{8}\b|[a-f\d]{6}\b|[a-f\d]{3,4}\b|\d+)|\bGH-\d+/gi;
     const mentionOrAddress = /(?:\b[\w.%+-]+(?:\/[\w.-]+)?)?@[\w.-]+(?:\/[\w.-]+)?/g;
     // 短い16進数のうち、数字だけの値や単位付きの量、小数の一部は本文とみなす。
     const commit = /\b[a-f\d]{7,40}\b/gi;
     return chars.join("")
         .replace(characterReference, blank)
-        .replace(issue, blank)
+        .replace(issueOrColor, blank)
         .replace(mentionOrAddress, blank)
         .replace(commit, (ref, index, source) => {
-            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+(?:cc|db|[a-f])$/i.test(ref))) return ref;
+            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+[a-f]+$/i.test(ref))) return ref;
             if (/[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index))) return ref;
             return blank(ref);
         });
@@ -213,7 +225,7 @@ function reporter(context, options = {}) {
 
                 if (appropriateUseOfMinusSign) {
                     reportMatches({
-                        pattern: /−(?![0-9０１２３４５６７８９〇一二三四五六七八九十])/g,
+                        pattern: /−(?![0-9０１２３４５６７８９〇一二三四五六七八九十百千])/g,
                         message: "マイナス記号(−)の直後が数字ではありません",
                         fixer:   (range, s) => fixer.replaceTextRange(range, "ー"),
                     });

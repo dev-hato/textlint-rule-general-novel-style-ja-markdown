@@ -9,6 +9,7 @@ const message = "2桁を超えるアラビア数字が使われています";
 
 const cases = {
     valid: [
+        "　#123 の残高は−百二十三円、先月は−千二百円。",
         // GitHubの自動リンクは、空白がなければ末尾の日本語もURLに含む。
         "　「https://example.com/123」は456件です。",
         "　https://example.com/123。次は456件です。",
@@ -29,6 +30,48 @@ const cases = {
         }
     ],
     invalid: [
+        {
+            text: "　#123 の (ssh://host/repo456)と(ssh://host/repo789)を123件参照。",
+            output: "　#123 の (ssh://host/repo456)と(ssh://host/repo789)を百二十三件参照。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の (https://host/repo456)と(https://host/repo789)を123件参照。",
+            output: "　#123 の (https://host/repo456)と(https://host/repo789)を百二十三件参照。",
+            ext: ".txt",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の残高は−123円、先月は−1200円。",
+            output: "　#123 の残高は−百二十三円、先月は−千二百円。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　文字色は #0FF123 で光度は12000cdです。",
+            output: "　文字色は #0FF123 で光度は一万二千cdです。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と [^123] で456件。\n\n[^123]: 　脚注 の内容",
+            output: "　#123 と [^123] で四百五十六件。\n\n[^123]: 　脚注 の内容",
+            options: { "chars_leading_paragraph": false },
+            errors: [{ message }]
+        },
+        {
+            text: "　[https://example.com/123](a)には456件。",
+            output: "　[https://example.com/123](a)には四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　`https://example.com/123`には456件。",
+            output: "　`https://example.com/123`には四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と [^123] で456件。\n\n[^123]: 「脚注」",
+            output: "　#123 と [^123] で四百五十六件。\n\n[^123]: 「脚注」",
+            errors: [{ message }]
+        },
         {
             text: "　[123円] と [456円] と ![789円]\n\n[456円]: /456",
             output: "　[百二十三円] と [456円] と ![七百八十九円]\n\n[456円]: /456",
