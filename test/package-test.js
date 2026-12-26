@@ -34,6 +34,47 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 の接続先は192.168.1.1です。",
+            output: "　#123 の接続先は192.168.1.1です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　**ssh://example.com/foo**には456件あります。",
+            output: "　**ssh://example.com/foo**には四百五十六件あります。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と github.com/org/repo/issues/123 に456件",
+            output: "　#123 と github.com/org/repo/issues/123 に四百五十六件",
+            errors: [{ message }]
+        },
+        {
+            text: "　金額は1,234.56円。",
+            output: "　金額は1,234.56円。",
+            options: { "max_arabic_numeral_digits": 3 },
+            errors: [{ message: "3桁を超えるアラビア数字が使われています" }]
+        },
+        {
+            text: "　#123 と [v123][ foo456 ] で 789件。\n\n[FOO456]: https://example.com",
+            output: "　#123 と [v123][ foo456 ] で 七百八十九件。\n\n[FOO456]: https://example.com",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と user123!foo@example.com、us123'abc@example.com、us123#456@example.com は456件。",
+            output: "　#123 と user123!foo@example.com、us123'abc@example.com、us123#456@example.com は四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の費用は100000万円。",
+            output: "　#123 の費用は100000万円。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と .125秒、．００１秒",
+            output: "　#123 と 〇・一二五秒、〇・〇〇一秒",
+            errors: [{ message }, { message }]
+        },
+        {
             text: "　#123 と //例え.テスト/dir123?x=456 と //host/資料（最新版）/2024/a123 は456件。",
             output: "　#123 と //例え.テスト/dir123?x=456 と //host/資料（最新版）/2024/a123 は四百五十六件。",
             errors: [{ message }]
