@@ -27,6 +27,28 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　Issue #123 と &#x3000; と 456件です。",
+            output: "　Issue #123 と &#x3000; と 四百五十六件です。",
+            errors: [{ message, line: 1, column: 26 }]
+        },
+        {
+            text: "　&#X3000;と&#12288;を残し、123件を直す。",
+            output: "　&#X3000;と&#12288;を残し、百二十三件を直す。",
+            errors: [{ message }]
+        },
+        {
+            text: "　参照先（https://example.com）には456件あります。",
+            output: "　参照先（https://example.com）には四百五十六件あります。",
+            ext: ".txt",
+            errors: [{ message }]
+        },
+        {
+            text: "　「https://github.com/owner/repo/pull/123」は456件、www.example.com/789。残り123件。",
+            output: "　「https://github.com/owner/repo/pull/123」は四百五十六件、www.example.com/789。残り百二十三件。",
+            ext: ".txt",
+            errors: [{ message }, { message }]
+        },
+        {
             text: "　#123 と 1234567件",
             output: "　#123 と 百二十三万四千五百六十七件",
             errors: [{ message }]

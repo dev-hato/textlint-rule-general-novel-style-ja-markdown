@@ -36,11 +36,16 @@ function repeat(str, n) {
 // Markdownの構文木でリンクにならない参照もある。置換位置は元のテキストに合わせる。
 function maskReferences(text) {
     const blank = ref => repeat(" ", ref.length);
-    const url = /\b(?:https?:\/\/|www\.)[^\s<>]+/gi;
+    const characterReference = /&#(?:[0-9]+|x[0-9a-f]+);/gi;
+    // プレーンテキストではURLの直後に空白を置かず本文を続ける場合もある。
+    const url = /\b(?:https?:\/\/|www\.)[^\s<>"（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]+/gi;
     const githubReference = /(?:\b[\w-]+\/[\w.-]+)?(?:#\d+|@[\w-]+(?:\/[\w.-]+)?)|\bGH-\d+/gi;
     // 数字だけの文字列は通常の数として検査する。
     const commit = /\b(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b/gi;
-    return text.replace(url, blank).replace(githubReference, blank).replace(commit, blank);
+    return text.replace(url, blank)
+        .replace(characterReference, blank)
+        .replace(githubReference, blank)
+        .replace(commit, blank);
 }
 
 function reporter(context, options = {}) {
