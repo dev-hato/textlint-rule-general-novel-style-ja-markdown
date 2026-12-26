@@ -33,6 +33,16 @@ function repeat(str, n) {
     return arr.join("");
 }
 
+// Markdownの構文木でリンクにならない参照もある。置換位置は元のテキストに合わせる。
+function maskReferences(text) {
+    const blank = ref => repeat(" ", ref.length);
+    const url = /\b(?:https?:\/\/|www\.)[^\s<>]+/gi;
+    const githubReference = /(?:\b[\w-]+\/[\w.-]+)?(?:#\d+|@[\w-]+(?:\/[\w.-]+)?)|\bGH-\d+/gi;
+    // 数字だけの文字列は通常の数として検査する。
+    const commit = /\b(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b/gi;
+    return text.replace(url, blank).replace(githubReference, blank).replace(commit, blank);
+}
+
 function reporter(context, options = {}) {
     const opts = Object.assign({}, defaultOptions, options);
     const charsLeadingParagraph = opts["chars_leading_paragraph"] || "";
@@ -146,17 +156,32 @@ function reporter(context, options = {}) {
                     });
                 }
 
-                if (typeof maxArabicNumeralDigits == "number") {
-                    reportMatches({
-                        pattern: /([0-9０１２３４５６７８９]+)(?:[\.．]([0-9０１２３４５６７８９]+))?/g,
-                        test:    (s, a, b) => a.length > maxArabicNumeralDigits || (b && b.length > maxArabicNumeralDigits),
-                        message: `${maxArabicNumeralDigits}桁を超えるアラビア数字が使われています`,
-                        fixer:   (range, s) => fixer.replaceTextRange(range, kansuji(s, { wide: true })),
-                    });
-                }
-
                 resolve();
             });
+        },
+
+        // 数字は段落内の本文だけを調べ、リンク先や参照ラベルを変更しない。
+        [Syntax.Str](node) {
+            if (typeof maxArabicNumeralDigits !== "number" ||
+                !helper.isChildNode(node, [Syntax.Paragraph]) ||
+                helper.isChildNode(node, [Syntax.BlockQuote, Syntax.Link, Syntax.LinkReference || "linkReference"])) {
+                return;
+            }
+
+            const text = maskReferences(getSource(node));
+            const numbers = /([0-9０-９]+)(?:[.．]([0-9０-９]+))?/g;
+            let match;
+            while (match = numbers.exec(text)) {
+                const [value, integer, fraction = ""] = match;
+                if (integer.length <= maxArabicNumeralDigits && fraction.length <= maxArabicNumeralDigits) {
+                    continue;
+                }
+                const range = [match.index, numbers.lastIndex];
+                report(node, new RuleError(`${maxArabicNumeralDigits}桁を超えるアラビア数字が使われています`, {
+                    index: match.index,
+                    fix: fixer.replaceTextRange(range, kansuji(value, { wide: true }))
+                }));
+            }
         }
     };
 }
