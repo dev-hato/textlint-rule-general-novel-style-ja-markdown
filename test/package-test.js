@@ -9,6 +9,8 @@ const message = "2桁を超えるアラビア数字が使われています";
 
 const cases = {
     valid: [
+        "　座標は1,2,3の順です。",
+        "　単価は @123円。",
         "　#123 の残高は−百二十三円、先月は−千二百円。",
         // GitHubの自動リンクは、空白がなければ末尾の日本語もURLに含む。
         "　「https://example.com/123」は456件です。",
@@ -31,14 +33,34 @@ const cases = {
     ],
     invalid: [
         {
-            text: "　座標は(−123,456)、番号は00123です。",
-            output: "　座標は(−百二十三,四百五十六)、番号は〇〇一二三です。",
-            errors: [{ message }, { message }, { message }]
+            text: "　#123 の宛先は user123@www.example.com と user123@例.jp で全456件。",
+            output: "　#123 の宛先は user123@www.example.com と user123@例.jp で全四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　座標は x,y = 123,456 です。",
+            output: "　座標は x,y = 123,456 です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　商品単価は @1234.567円。",
+            output: "　商品単価は @千二百三十四・五六七円。",
+            errors: [{ message }]
+        },
+        {
+            text: "　座標は(−123,456)と(1,000)です。",
+            output: "　座標は(−123,456)と(1,000)です。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　番号は00123です。",
+            output: "　番号は〇〇一二三です。",
+            errors: [{ message }]
         },
         {
             text: "　座標は(123,456)と（７８９，１２３）です。",
-            output: "　座標は(百二十三,四百五十六)と（七百八十九，百二十三）です。",
-            errors: [{ message }, { message }, { message }, { message }]
+            output: "　座標は(123,456)と（７８９，１２３）です。",
+            errors: [{ message }, { message }]
         },
         {
             text: "　#123 と //github.com/org123/repo456/issues/123 と789件",
@@ -99,7 +121,7 @@ const cases = {
         },
         {
             text: "　#123 の予算は1,000円と１，２３４，５６７．８９円。",
-            output: "　#123 の予算は千円と百二十三万四千五百六十七・八九円。",
+            output: "　#123 の予算は1,000円と１，２３４，５６７．８９円。",
             errors: [{ message }, { message }]
         },
         {
