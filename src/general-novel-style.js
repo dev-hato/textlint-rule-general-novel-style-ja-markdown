@@ -52,10 +52,14 @@ function toKanjiNumber(value, integer, fraction) {
 }
 
 // textlint 6 は引用やリスト内のリンク定義を通常の段落として読み込む。
-function isParsedDefinition(node) {
-    if (!node.children || node.children.length < 2) return false;
-    const [label, suffix] = node.children;
-    return label.referenceType === "shortcut" && !!label.identifier && /^:/.test(suffix.raw);
+function definitionEnd(node) {
+    if (!node.children || node.children.length < 2) return 0;
+    const label = node.children[0];
+    if (label.referenceType !== "shortcut" || !label.identifier) return 0;
+    const start = label.range[1] - node.range[0];
+    // リンク先とタイトルはそれぞれ次の行に続くことがある。後ろに本文があれば定義ではない。
+    const definition = /^:[ \t]*(?:\r?\n[ \t]*)?(?:<[^>\r\n]*>|\S+)(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*(?=\r?\n|$)/.exec(node.raw.slice(start));
+    return definition ? start + definition[0].length : 0;
 }
 
 // 文字参照の前後でテキストが別のノードに分かれるため、段落単位でURLを探す。
@@ -112,12 +116,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     }
 
     hideMarkup(paragraph);
-    if (isParsedDefinition(paragraph)) {
-        // コロンの次の行にリンク先、その次の行にタイトルが置かれることがある。
-        const start = paragraph.children[0].range[1] - paragraph.range[0];
-        const definition = /^:[ \t]*(?:\r?\n[ \t]*)?[^\r\n]*(?:\r?\n[ \t]*["'(][^\r\n]*)?/.exec(text.slice(start));
-        if (definition) chars.fill(" ", 0, start + definition[0].length);
-    }
+    chars.fill(" ", 0, definitionEnd(paragraph));
     hideURLs(chars, closingMarkers);
     // 強調の _ とユーザー名やリポジトリ名の一部である _ を区別する。
     markers.forEach(([start, end]) => chars.fill(" ", start, end));
@@ -132,7 +131,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
 function hideURLs(chars, closingMarkers) {
     const source = chars.join("");
-    const urlStart = /<[a-z][a-z\d+.-]{1,31}:|\/\/(?=[^\s/])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|magnet):|file:\/|data:(?=[\w.+;=\/-]*,)|www\.|(?:(?:[\w-]{1,63}\.){1,10}[a-z]{2,63}|localhost|(?:\d{1,3}\.){3}\d{1,3})(?=\/|:\d|[?#])|git@[\w.-]+:)/gi;
+    const urlStart = /<[a-z][a-z\d+.-]{1,31}:|\/\/(?=[^\s/])|\b_{0,3}(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|magnet):|file:\/|data:(?=[\w.+;=\/-]*,)|www\.|(?:(?:[\w-]{1,63}\.){1,10}[a-z]{2,63}|localhost|(?:\d{1,3}\.){3}\d{1,3})(?=\/|:\d|[?#])|git@[\w.-]+:)/gi;
     const open = "([{（［｛「『【〈《〔＜“‘";
     const close = ")]}）］｝」』】〉》〕＞”’";
     const separator = /[\s<>"]/;
@@ -180,7 +179,7 @@ function hideReferences(source) {
         })
         .replace(commit, (ref, index, source) => {
             const before = source.slice(Math.max(0, index - 24), index);
-            if (/^\d+$/.test(ref) && /[件個行回本枚人台円日年]/.test(source.charAt(index + ref.length))) return ref;
+            if (/^\d+$/.test(ref) && /^\s*[件個行回本枚人台円日年]/.test(source.slice(index + ref.length))) return ref;
             if (/(?:コミット|\bcommit|\bsha(?:-?1)?)(?:\s*(?:ID|hash|ハッシュ))?[はがの\s*_~:：]*$/i.test(before)) return blank(ref);
             const quantity = /^\d+(?:cc|cd|db)$/i.test(ref) || /^\d+[ABCF]$/.test(ref);
             if (/^\d+$/.test(ref) || (ref.length < 40 && quantity)) return ref;
@@ -193,8 +192,8 @@ function hideReferences(source) {
 function isSplitNumber(text, range) {
     const before = text.slice(Math.max(0, range[0] - 128), range[0]);
     const after = text.slice(range[1]);
-    return /(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)(?:[*_~]|<\/?[\w-]+>)*$/i.test(before) ||
-        /^(?:[*_~]|<\/?[\w-]+>)*(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)/i.test(after);
+    return /(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)(?:[*_~.,．，]|<\/?[\w-]+>)*$/i.test(before) ||
+        /^(?:[*_~.,．，]|<\/?[\w-]+>)*(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)/i.test(after);
 }
 
 function reporter(context, options = {}) {
@@ -219,7 +218,7 @@ function reporter(context, options = {}) {
             definitions.clear();
             function collect(node) {
                 if (node.type === (Syntax.Definition || "definition")) definitions.add(node.identifier.trim());
-                if (node.type === Syntax.Paragraph && isParsedDefinition(node)) {
+                if (node.type === Syntax.Paragraph && definitionEnd(node)) {
                     definitions.add(node.children[0].identifier.trim());
                 }
                 if (node.children) node.children.forEach(collect);
@@ -338,7 +337,7 @@ function reporter(context, options = {}) {
                         fixer: (range, s) => {
                             // 桁区切りや列挙、複数の小数点、既存の位がある場合は指摘だけにする。
                             const [integer, fraction, extra] = s.split(/[.．]/);
-                            const hasUnit = /^[\s*_~]*[十百千万億兆京垓]/.test(source.slice(range[1]));
+                            const hasUnit = /^[\s*_~]*[十拾百佰陌千仟阡万萬億兆京垓]/.test(source.slice(range[1]));
                             // 後続の表示内容が検査対象外なら「万」などが含まれるか判断できない。
                             const next = text.slice(range[1]).search(/[^\s*_~]/);
                             const hiddenUnit = next >= 0 && source[range[1] + next] === " " &&

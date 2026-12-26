@@ -34,6 +34,36 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　[説明][doc123] は789件。\n\n- [doc123]: docs/123#456\n  \"統計\n  第456版\"",
+            output: "　[説明][doc123] は七百八十九件。\n\n- [doc123]: docs/123#456\n  \"統計\n  第456版\"",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の見積は100000萬円です。",
+            output: "　#123 の見積は100000萬円です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　コミットは 1234567 件です。",
+            output: "　コミットは 百二十三万四千五百六十七 件です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と _git@github.com:org123/repo456.git_ と _localhost:3000_ は789件",
+            output: "　#123 と _git@github.com:org123/repo456.git_ と _localhost:3000_ は七百八十九件",
+            errors: [{ message }]
+        },
+        {
+            text: "[注]: #123 の価格は 456円です。",
+            output: "[注]: #123 の価格は 四百五十六円です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の 1.**234** 倍と 123,**456** 円",
+            output: "　#123 の 1.**234** 倍と 123,**456** 円",
+            errors: [{ message }, { message }, { message }]
+        },
+        {
             text: "　789 #123",
             output: "　七百八十九 #123",
             errors: [{ message }]
