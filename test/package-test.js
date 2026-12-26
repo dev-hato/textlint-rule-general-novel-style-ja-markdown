@@ -34,6 +34,46 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 [old] [new456][ref] と987件。\n\n[ref]: /foo123.md",
+            output: "　#123 [old] [new456][ref] と九百八十七件。\n\n[ref]: /foo123.md",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 [`foo123`] [新版](docs/v456.md) と987件。",
+            output: "　#123 [`foo123`] [新版](docs/v456.md) と九百八十七件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 [旧版] [![新版](docs/v456.md)](docs/v789.md) と987件。",
+            output: "　#123 [旧版] [![新版](docs/v456.md)](docs/v789.md) と九百八十七件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の合計は 123,[456](a)円と 1&period;234円、1&#44;234円。",
+            output: "　#123 の合計は 123,[456](a)円と 1&period;234円、1&#44;234円。",
+            errors: [{ message }, { message }, { message }]
+        },
+        {
+            text: "　#123 [旧版][新版](docs/v456.md) は789件。",
+            output: "　#123 [旧版][新版](docs/v456.md) は七百八十九件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 [旧版] [新版](<dir(/file456.pdf>) は789件。",
+            output: "　#123 [旧版] [新版](<dir(/file456.pdf>) は七百八十九件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と [1](a),234円と 1<span class=\"x\">234円</span>",
+            output: "　#123 と [1](a),234円と 1<span class=\"x\">234円</span>",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　100kg@1234567.89円と100kg@1234567 円",
+            output: "　百kg@百二十三万四千五百六十七・八九円と百kg@百二十三万四千五百六十七 円",
+            errors: [{ message }, { message }, { message }, { message }]
+        },
+        {
             text: "　#123 [旧版] [新版](docs/v456.md) は789件。",
             output: "　#123 [旧版] [新版](docs/v456.md) は七百八十九件。",
             errors: [{ message }]

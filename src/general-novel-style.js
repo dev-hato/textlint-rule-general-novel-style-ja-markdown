@@ -77,6 +77,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     const splitStarts = new Set();
     const closingMarkers = new Map();
     const markers = [];
+    let hasReference = false;
     function hideMarkup(node) {
         // URLの一部分だけが自動リンクになることがある。URL全体を調べてから隠す。
         if (node.type === Syntax.Link && node.raw && !/^[<\[]/.test(node.raw)) {
@@ -100,25 +101,17 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
         }
         // textlint 6 では [123円] も定義の有無にかかわらず参照ノードになる。
         const isReference = references.indexOf(node.type) !== -1;
-        if (isReference && node.referenceType === "full") {
-            // 旧パーサーは [前の文] [表示名](URL) の2組の角括弧を1つの参照にする。
-            const pair = /^!?\[([^\]]*)\]\s+(\[[^\]]*\])$/.exec(node.raw);
+        if (isReference) {
+            hasReference = true;
+            // 旧パーサーでは [前の文] [表示名] が1つの参照になる。空白があれば別々に調べる。
+            const pair = node.referenceType === "full" && /^!?\[([^\]]*)\]\s+(\[[^\]]*\])$/.exec(node.raw);
             if (pair) {
-                const start = node.range[0] - paragraph.range[0];
                 const end = node.range[1] - paragraph.range[0];
                 const second = end - pair[2].length;
-                if (definitions.has(pair[1].trim().toLowerCase())) chars.fill(" ", start, second);
-                if (text[end] === "(") {
-                    let depth = 0;
-                    for (let i = end; i < text.length; i++) {
-                        if (text[i] === "\\") i++;
-                        else if (text[i] === "(") depth++;
-                        else if (text[i] === ")" && --depth === 0) {
-                            chars.fill(" ", second, i + 1);
-                            break;
-                        }
-                    }
-                } else if (definitions.has(node.identifier.trim())) chars.fill(" ", second, end);
+                if (definitions.has(pair[1].trim().toLowerCase())) {
+                    chars.fill(" ", node.range[0] - paragraph.range[0], second);
+                } else if (node.children) node.children.forEach(hideMarkup);
+                if (definitions.has(node.identifier.trim()) && text[end] !== "(") chars.fill(" ", second, end);
                 return;
             }
         }
@@ -129,7 +122,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
             const label = last ? last.raw : node.alt || node.value || "";
             if (/[0-9０-９][.．,，]?[*_~]*$/.test(label)) {
                 let end = node.range[1] - paragraph.range[0];
-                while (end < text.length && /[*_~]/.test(text[end])) end++;
+                while (end < text.length && /[*_~,，]/.test(text[end])) end++;
                 splitStarts.add(end);
             }
             chars.fill(" ", node.range[0] - paragraph.range[0], node.range[1] - paragraph.range[0]);
@@ -149,6 +142,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
 
     hideMarkup(paragraph);
     chars.fill(" ", 0, definitionEnd(paragraph));
+    if (hasReference) hideSplitLinks(text, chars, definitions);
     hideURLs(chars, closingMarkers);
     // 強調の _ とユーザー名やリポジトリ名の一部である _ を区別する。
     markers.forEach(([start, end]) => chars.fill(" ", start, end));
@@ -159,6 +153,39 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     // No.123 のような略記や連続したピリオドを小数点として読み取らない。
     const source = body.join("").replace(/([a-zａ-ｚＡ-Ｚ.．])[.．](?=[0-9０-９])/gi, "$1 ");
     return { source, splitStarts };
+}
+
+// textlint 6 が隣接するリンクを分割した場合、参照ノードの外にもリンク先が残る。
+// コードや認識済みのリンクはすでに空白なので、残りの角括弧だけを対応させる。
+function hideSplitLinks(text, chars, definitions) {
+    const brackets = [];
+    for (let i = 0; i < chars.length; i++) {
+        if (chars[i] === "\\") i++;
+        else if (chars[i] === "[") brackets.push(i);
+        else if (chars[i] === "]" && brackets.length) {
+            const start = brackets.pop();
+            if (text[i + 1] === "[") {
+                const ref = /^\[([^\[\]]{0,999})\]/.exec(text.slice(i + 1));
+                if (ref && definitions.has((ref[1] || text.slice(start + 1, i)).trim().toLowerCase())) {
+                    chars.fill(" ", start, i + 1 + ref[0].length);
+                }
+            } else if (text[i + 1] === "(") {
+                let depth = 0, delimiter = "";
+                for (i++; i < text.length; i++) {
+                    if (text[i] === "\\") i++;
+                    else if (delimiter) {
+                        if (text[i] === delimiter) delimiter = "";
+                    } else if (text[i] === "<") delimiter = ">";
+                    else if (/\s/.test(text[i - 1]) && /["']/.test(text[i])) delimiter = text[i];
+                    else if (text[i] === "(") depth++;
+                    else if (text[i] === ")" && --depth === 0) {
+                        chars.fill(" ", start, i + 1);
+                        break;
+                    }
+                }
+            }
+        }
+    }
 }
 
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
@@ -197,7 +224,7 @@ function hideReferences(source) {
     const repository = /\b[\w-]{1,39}\/[\w.-]{1,100}(?:#\d+|@[a-f\d]{7,40}\b)/gi;
     const issueOrColor = /#(?:[a-f\d]{8}\b|[a-f\d]{6}\b|[a-f\d]{3,4}\b|\d+)|\bGH-\d+/gi;
     const address = /(?:"(?:[^"\\\r\n]|\\.){1,64}"|[\w.!#$%&'*+\/=?^`{|}~-]{1,64}(?:\[bot\])?)@(?:\[(?:IPv6:)?[a-f\d:.]+\]|(?:[\w\u3040-\u30ff\u3400-\u9fff-]+\.)+[a-z\u3040-\u30ff\u3400-\u9fff][\w-]*|(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b)/gi;
-    const numericCommit = /\b[\w-]{1,39}@\d{7,40}\b(?![件個行回本枚人台円日年])/g;
+    const numericCommit = /\b[\w-]{1,39}@\d{7,40}\b(?![.．,，]\d|\s*[件個行回本枚人台円日年])/g;
     const mention = /(^|[^\w@])(@[\w-]+(?:\/[\w-]+)?)/g;
     // 短い16進数のうち、数字だけの値や単位付きの量、小数の一部は本文とみなす。
     const commit = /\b[a-f\d]{7,40}\b/gi;
@@ -224,11 +251,15 @@ function hideReferences(source) {
 }
 
 // 強調記号や文字参照で分割された数の一部だけを漢数字にすると値が変わる。
+const digitOrEntity = /(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)/;
+// 文字参照の44、46はカンマとピリオド。
+const separatorOrMarkup = /(?:[*_~.,．，]|&(?:period|comma|#(?:0*4[46]|x0*2[ce]));|<\/?[\w-]+(?:\s[^<>]*)?>)*/;
+const precedingDigit = new RegExp(digitOrEntity.source + separatorOrMarkup.source + "$", "i");
+const followingDigit = new RegExp("^" + separatorOrMarkup.source + digitOrEntity.source, "i");
+
 function isSplitNumber(text, range) {
-    const before = text.slice(Math.max(0, range[0] - 128), range[0]);
-    const after = text.slice(range[1]);
-    return /(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)(?:[*_~.,．，]|<\/?[\w-]+>)*$/i.test(before) ||
-        /^(?:[*_~.,．，]|<\/?[\w-]+>)*(?:[0-9０-９]|&#(?:\d+|x[a-f\d]+);)/i.test(after);
+    return precedingDigit.test(text.slice(Math.max(0, range[0] - 128), range[0])) ||
+        followingDigit.test(text.slice(range[1]));
 }
 
 function reporter(context, options = {}) {
@@ -374,7 +405,7 @@ function reporter(context, options = {}) {
                             const [integer, fraction, extra] = s.split(/[.．]/);
                             const hasUnit = /^[\s*_~]*[十拾百佰陌千仟阡万萬億兆京垓]/.test(source.slice(range[1]));
                             // 後続の表示内容が検査対象外なら「万」などが含まれるか判断できない。
-                            const next = text.slice(range[1]).search(/[^\s*_~]/);
+                            const next = text.slice(range[1]).search(/[^\s*_~.,．，]/);
                             const hiddenUnit = next >= 0 && source[range[1] + next] === " " &&
                                 /[\[!&<`]/.test(text[range[1] + next]);
                             if (/[,，]/.test(s) || extra || hasUnit || hiddenUnit ||
