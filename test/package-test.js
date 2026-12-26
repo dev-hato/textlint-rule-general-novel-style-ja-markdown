@@ -31,6 +31,48 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 は <code>const a = 123;</code> と456件。",
+            output: "　#123 は <code>const a = 123;</code> と四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と &frac12; と456件。",
+            output: "　#123 と &frac12; と四百五十六件。",
+            options: { "max_arabic_numeral_digits": 1 },
+            errors: [{ message: "1桁を超えるアラビア数字が使われています" }]
+        },
+        {
+            text: "　#123 と <tel:123456789> と mailto:user123@example.com?body=456 と789件。",
+            output: "　#123 と <tel:123456789> と mailto:user123@example.com?body=456 と七百八十九件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　参照 [ssh://host/123]を456件。",
+            output: "　参照 [ssh://host/123]を四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　参照 [https://[::1]/123]を456件、＜https://host/123＞を789件。",
+            output: "　参照 [https://[::1]/123]を四百五十六件、＜https://host/123＞を七百八十九件。",
+            ext: ".txt",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　100kg@1234円",
+            output: "　百kg@千二百三十四円",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 のコミット 1234abc と456件。",
+            output: "　#123 のコミット 1234abc と四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の予算は1,000円と１，２３４，５６７．８９円。",
+            output: "　#123 の予算は千円と百二十三万四千五百六十七・八九円。",
+            errors: [{ message }, { message }]
+        },
+        {
             text: "　#123 の (ssh://host/repo456)と(ssh://host/repo789)を123件参照。",
             output: "　#123 の (ssh://host/repo456)と(ssh://host/repo789)を百二十三件参照。",
             errors: [{ message }]

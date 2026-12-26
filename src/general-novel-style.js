@@ -35,9 +35,10 @@ function repeat(str, n) {
 
 // kansuji は 100000 を「十」と変換するため、万以上の単位は4桁ごとに付ける。
 function toKanjiNumber(value, integer, fraction) {
+    integer = integer.replace(/[,，]/g, "");
     const units = ["", "万", "億", "兆", "京", "垓"];
     if (integer.length > units.length * 4) {
-        return kansuji(value, { wide: true, unit: false });
+        return kansuji(value.replace(/[,，]/g, ""), { wide: true, unit: false });
     }
     let result = "";
     for (let end = integer.length, i = 0; end > 0; end -= 4, i++) {
@@ -59,9 +60,22 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
         Syntax.FootnoteReference || "footnoteReference",
     ];
     const references = [Syntax.LinkReference || "linkReference", Syntax.ImageReference || "imageReference"];
+    const htmlStarts = new Map();
     function hideMarkup(node) {
-        // git@host:path の先頭がメールリンクになっても、パスを含めて後段で処理する。
-        if (node.type === Syntax.Link && /^git@[\w.-]+$/i.test(node.raw)) return;
+        // git@host:path や mailto: の一部だけが自動リンクになるので後段で処理する。
+        if (node.type === Syntax.Link && node.url === "mailto:" + node.raw) return;
+        // インラインHTMLでは開始タグと終了タグの間が通常のテキストになる。
+        if (node.type === Syntax.Html) {
+            const tag = /^<(\/?)(code|kbd|samp|pre|script|style|a)(?=[\s>])/i.exec(node.raw);
+            if (tag) {
+                const name = tag[2].toLowerCase();
+                if (!tag[1]) htmlStarts.set(name, node.range[0]);
+                else if (htmlStarts.has(name)) {
+                    chars.fill(" ", htmlStarts.get(name) - paragraph.range[0], node.range[1] - paragraph.range[0]);
+                    htmlStarts.delete(name);
+                }
+            }
+        }
         // textlint 6 では [123円] も定義の有無にかかわらず参照ノードになる。
         const isLink = references.indexOf(node.type) !== -1 &&
             (definitions.has(node.identifier) || /^\^/.test(node.identifier));
@@ -72,37 +86,50 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
         }
     }
 
-    const blank = ref => repeat(" ", ref.length);
-    const characterReference = /&#(?:[0-9]+|x[0-9a-f]+);/gi;
     hideMarkup(paragraph);
+    hideURLs(chars);
+    return hideReferences(chars.join(""));
+}
 
-    // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
+// URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
+function hideURLs(chars) {
     const source = chars.join("");
-    const urlStart = /\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|git@[\w.-]+:)/gi;
-    const separator = /[\s<>"“”‘’（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]/;
+    const urlStart = /\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|git@[\w.-]+:)/gi;
+    const separator = /[\s<>"“”‘’＜＞（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]/;
     let match;
     while ((match = urlStart.exec(source))) {
-        let depth = 0;
+        let parens = 0, brackets = 0;
         let end = urlStart.lastIndex;
         while (end < source.length && !separator.test(source[end])) {
-            if (source[end] === "(") depth++;
-            if (source[end] === ")" && --depth < 0) break;
+            if (source[end] === "(") parens++;
+            if (source[end] === "[") brackets++;
+            if (source[end] === ")" && --parens < 0) break;
+            if (source[end] === "]" && --brackets < 0) break;
             end++;
         }
         chars.fill(" ", match.index, end);
         urlStart.lastIndex = end;
     }
+}
 
-    const issueOrColor = /(?:\b[\w-]+\/[\w.-]+)?#(?:[a-f\d]{8}\b|[a-f\d]{6}\b|[a-f\d]{3,4}\b|\d+)|\bGH-\d+/gi;
-    const mentionOrAddress = /(?:\b[\w.%+-]+(?:\/[\w.-]+)?)?@[\w.-]+(?:\/[\w.-]+)?/g;
+function hideReferences(source) {
+    const blank = ref => repeat(" ", ref.length);
+    const characterReference = /&(?:#(?:\d+|x[a-f\d]+)|[a-z][a-z\d]*);/gi;
+    // 区切り文字の多い長文で同じ範囲を繰り返し検索しないように、前方の探索を制限する。
+    const repository = /\b[\w-]{1,39}\/[\w.-]{1,100}(?:#\d+|@[a-f\d]{7,40}\b)/gi;
+    const issueOrColor = /#(?:[a-f\d]{8}\b|[a-f\d]{6}\b|[a-f\d]{3,4}\b|\d+)|\bGH-\d+/gi;
+    const address = /\b[\w.%+-]{1,64}@(?:(?:[\w-]+\.)+[\w-]+|[a-f\d]{7,40}\b)/gi;
+    const mention = /(^|[^\w@])(@[\w-]+(?:\/[\w-]+)?)/g;
     // 短い16進数のうち、数字だけの値や単位付きの量、小数の一部は本文とみなす。
     const commit = /\b[a-f\d]{7,40}\b/gi;
-    return chars.join("")
+    return source
         .replace(characterReference, blank)
+        .replace(repository, blank)
         .replace(issueOrColor, blank)
-        .replace(mentionOrAddress, blank)
+        .replace(address, blank)
+        .replace(mention, (s, before, ref) => before + blank(ref))
         .replace(commit, (ref, index, source) => {
-            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+[a-f]+$/i.test(ref))) return ref;
+            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+(?:cc|cd|dB|[ABCF])$/.test(ref))) return ref;
             if (/[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index))) return ref;
             return blank(ref);
         });
@@ -234,9 +261,10 @@ function reporter(context, options = {}) {
                 if (typeof maxArabicNumeralDigits === "number") {
                     reportMatches({
                         source: textForNumbers(node, text, Syntax, definitions),
-                        pattern: /([0-9０-９]+)(?:[.．]([0-9０-９]+))?/g,
+                        pattern: /([0-9０-９]{1,3}(?:[,，][0-9０-９]{3})+(?![0-9０-９])|[0-9０-９]+)(?:[.．]([0-9０-９]+))?/g,
                         test: (s, integer, fraction = "") =>
-                            integer.length > maxArabicNumeralDigits || fraction.length > maxArabicNumeralDigits,
+                            integer.replace(/[,，]/g, "").length > maxArabicNumeralDigits ||
+                            fraction.length > maxArabicNumeralDigits,
                         message: `${maxArabicNumeralDigits}桁を超えるアラビア数字が使われています`,
                         fixer: (range, s, integer, fraction) =>
                             fixer.replaceTextRange(range, toKanjiNumber(s, integer, fraction)),
