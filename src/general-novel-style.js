@@ -37,7 +37,8 @@ function repeat(str, n) {
 function toKanjiNumber(value, integer, fraction) {
     integer = integer.replace(/[,，]/g, "");
     const units = ["", "万", "億", "兆", "京", "垓"];
-    if (integer.length > units.length * 4) {
+    // 先頭のゼロや、用意した単位を超える大きな数は桁を省略しない。
+    if (/^[0０]./.test(integer) || integer.length > units.length * 4) {
         return kansuji(value.replace(/[,，]/g, ""), { wide: true, unit: false });
     }
     let result = "";
@@ -69,10 +70,13 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
             const tag = /^<(\/?)(code|kbd|samp|pre|script|style|a)(?=[\s>])/i.exec(node.raw);
             if (tag) {
                 const name = tag[2].toLowerCase();
-                if (!tag[1]) htmlStarts.set(name, node.range[0]);
-                else if (htmlStarts.has(name)) {
-                    chars.fill(" ", htmlStarts.get(name) - paragraph.range[0], node.range[1] - paragraph.range[0]);
-                    htmlStarts.delete(name);
+                const stack = htmlStarts.get(name) || [];
+                if (!tag[1]) {
+                    stack.push(node.range[0]);
+                    htmlStarts.set(name, stack);
+                } else if (stack.length) {
+                    const start = stack.pop();
+                    if (!stack.length) chars.fill(" ", start - paragraph.range[0], node.range[1] - paragraph.range[0]);
                 }
             }
         }
@@ -88,13 +92,16 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
 
     hideMarkup(paragraph);
     hideURLs(chars);
-    return hideReferences(chars.join(""));
+    // 括弧内でカンマを挟んで並ぶ数は、座標などの別々の値として検査する。
+    const referencesHidden = hideReferences(chars.join(""));
+    const tuple = /[(（\[［{｛][0-9０-９.．+−＋－\s,，-]+[)）\]］}｝]/g;
+    return referencesHidden.replace(tuple, list => list.replace(/[,，]/g, " "));
 }
 
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
 function hideURLs(chars) {
     const source = chars.join("");
-    const urlStart = /\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|git@[\w.-]+:)/gi;
+    const urlStart = /\/\/(?=[\w\[])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|git@[\w.-]+:)/gi;
     const separator = /[\s<>"“”‘’＜＞（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]/;
     let match;
     while ((match = urlStart.exec(source))) {
@@ -118,7 +125,7 @@ function hideReferences(source) {
     // 区切り文字の多い長文で同じ範囲を繰り返し検索しないように、前方の探索を制限する。
     const repository = /\b[\w-]{1,39}\/[\w.-]{1,100}(?:#\d+|@[a-f\d]{7,40}\b)/gi;
     const issueOrColor = /#(?:[a-f\d]{8}\b|[a-f\d]{6}\b|[a-f\d]{3,4}\b|\d+)|\bGH-\d+/gi;
-    const address = /\b[\w.%+-]{1,64}@(?:(?:[\w-]+\.)+[\w-]+|[a-f\d]{7,40}\b)/gi;
+    const address = /\b[\w.%+-]{1,64}@(?:(?:[\w-]+\.)+[a-z][\w-]*|(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b)/gi;
     const mention = /(^|[^\w@])(@[\w-]+(?:\/[\w-]+)?)/g;
     // 短い16進数のうち、数字だけの値や単位付きの量、小数の一部は本文とみなす。
     const commit = /\b[a-f\d]{7,40}\b/gi;
@@ -129,7 +136,7 @@ function hideReferences(source) {
         .replace(address, blank)
         .replace(mention, (s, before, ref) => before + blank(ref))
         .replace(commit, (ref, index, source) => {
-            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+(?:cc|cd|dB|[ABCF])$/.test(ref))) return ref;
+            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+(?:cc|cd|db|[abcf])$/i.test(ref))) return ref;
             if (/[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index))) return ref;
             return blank(ref);
         });

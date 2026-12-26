@@ -31,6 +31,36 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　座標は(−123,456)、番号は00123です。",
+            output: "　座標は(−百二十三,四百五十六)、番号は〇〇一二三です。",
+            errors: [{ message }, { message }, { message }]
+        },
+        {
+            text: "　座標は(123,456)と（７８９，１２３）です。",
+            output: "　座標は(百二十三,四百五十六)と（七百八十九，百二十三）です。",
+            errors: [{ message }, { message }, { message }, { message }]
+        },
+        {
+            text: "　#123 と //github.com/org123/repo456/issues/123 と789件",
+            output: "　#123 と //github.com/org123/repo456/issues/123 と七百八十九件",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 で <kbd><kbd>Ctrl</kbd>+123</kbd> と456件。",
+            output: "　#123 で <kbd><kbd>Ctrl</kbd>+123</kbd> と四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　100kg@1234.56円と100kg@1234567円",
+            output: "　百kg@千二百三十四・五六円と百kg@百二十三万四千五百六十七円",
+            errors: [{ message }, { message }, { message }, { message }]
+        },
+        {
+            text: "　体積は12345CCです。",
+            output: "　体積は一万二千三百四十五CCです。",
+            errors: [{ message }]
+        },
+        {
             text: "　#123 は <code>const a = 123;</code> と456件。",
             output: "　#123 は <code>const a = 123;</code> と四百五十六件。",
             errors: [{ message }]
