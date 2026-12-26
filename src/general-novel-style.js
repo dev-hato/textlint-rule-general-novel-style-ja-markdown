@@ -58,7 +58,8 @@ function definitionEnd(node) {
     if (label.referenceType !== "shortcut" || !label.identifier) return 0;
     const start = label.range[1] - node.range[0];
     // リンク先とタイトルはそれぞれ次の行に続くことがある。後ろに本文があれば定義ではない。
-    const definition = /^:[ \t]*(?:\r?\n[ \t]*)?(?:<[^>\r\n]*>|\S+)(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*(?=\r?\n|$)/.exec(node.raw.slice(start));
+    const rest = node.raw.slice(start).replace(/\n[ \t>]*>/g, prefix => "\n" + repeat(" ", prefix.length - 1));
+    const definition = /^:[ \t]*(?:\r?\n[ \t]*)?(?:<[^>\r\n]*>|\S+)(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*(?=\r?\n|$)/.exec(rest);
     return definition ? start + definition[0].length : 0;
 }
 
@@ -73,6 +74,7 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     const references = [Syntax.LinkReference || "linkReference", Syntax.ImageReference || "imageReference"];
     const htmlStarts = new Map();
     const autoLinks = [];
+    const splitStarts = new Set();
     const closingMarkers = new Map();
     const markers = [];
     function hideMarkup(node) {
@@ -97,9 +99,39 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
             }
         }
         // textlint 6 では [123円] も定義の有無にかかわらず参照ノードになる。
-        const isLink = references.indexOf(node.type) !== -1 &&
-            (definitions.has(node.identifier.trim()) || /^\^/.test(node.identifier));
+        const isReference = references.indexOf(node.type) !== -1;
+        if (isReference && node.referenceType === "full") {
+            // 旧パーサーは [前の文] [表示名](URL) の2組の角括弧を1つの参照にする。
+            const pair = /^!?\[([^\]]*)\]\s+(\[[^\]]*\])$/.exec(node.raw);
+            if (pair) {
+                const start = node.range[0] - paragraph.range[0];
+                const end = node.range[1] - paragraph.range[0];
+                const second = end - pair[2].length;
+                if (definitions.has(pair[1].trim().toLowerCase())) chars.fill(" ", start, second);
+                if (text[end] === "(") {
+                    let depth = 0;
+                    for (let i = end; i < text.length; i++) {
+                        if (text[i] === "\\") i++;
+                        else if (text[i] === "(") depth++;
+                        else if (text[i] === ")" && --depth === 0) {
+                            chars.fill(" ", second, i + 1);
+                            break;
+                        }
+                    }
+                } else if (definitions.has(node.identifier.trim())) chars.fill(" ", second, end);
+                return;
+            }
+        }
+        const isLink = isReference && (definitions.has(node.identifier.trim()) || /^\^/.test(node.identifier));
         if (isLink || ignored.indexOf(node.type) !== -1) {
+            // [1.](url)234 のようにリンクの表示名から数字が続く場合は部分修正を防ぐ。
+            const last = node.children && node.children[node.children.length - 1];
+            const label = last ? last.raw : node.alt || node.value || "";
+            if (/[0-9０-９][.．,，]?[*_~]*$/.test(label)) {
+                let end = node.range[1] - paragraph.range[0];
+                while (end < text.length && /[*_~]/.test(text[end])) end++;
+                splitStarts.add(end);
+            }
             chars.fill(" ", node.range[0] - paragraph.range[0], node.range[1] - paragraph.range[0]);
         } else if (node.children && node.children.length) {
             const last = node.children[node.children.length - 1];
@@ -125,7 +157,8 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
         body.fill(" ", start - paragraph.range[0], end - paragraph.range[0]);
     });
     // No.123 のような略記や連続したピリオドを小数点として読み取らない。
-    return body.join("").replace(/([a-zａ-ｚＡ-Ｚ.．])[.．](?=[0-9０-９])/gi, "$1 ");
+    const source = body.join("").replace(/([a-zａ-ｚＡ-Ｚ.．])[.．](?=[0-9０-９])/gi, "$1 ");
+    return { source, splitStarts };
 }
 
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
@@ -164,12 +197,14 @@ function hideReferences(source) {
     const repository = /\b[\w-]{1,39}\/[\w.-]{1,100}(?:#\d+|@[a-f\d]{7,40}\b)/gi;
     const issueOrColor = /#(?:[a-f\d]{8}\b|[a-f\d]{6}\b|[a-f\d]{3,4}\b|\d+)|\bGH-\d+/gi;
     const address = /(?:"(?:[^"\\\r\n]|\\.){1,64}"|[\w.!#$%&'*+\/=?^`{|}~-]{1,64}(?:\[bot\])?)@(?:\[(?:IPv6:)?[a-f\d:.]+\]|(?:[\w\u3040-\u30ff\u3400-\u9fff-]+\.)+[a-z\u3040-\u30ff\u3400-\u9fff][\w-]*|(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b)/gi;
+    const numericCommit = /\b[\w-]{1,39}@\d{7,40}\b(?![件個行回本枚人台円日年])/g;
     const mention = /(^|[^\w@])(@[\w-]+(?:\/[\w-]+)?)/g;
     // 短い16進数のうち、数字だけの値や単位付きの量、小数の一部は本文とみなす。
     const commit = /\b[a-f\d]{7,40}\b/gi;
     return source
         .replace(repository, blank)
         .replace(address, blank)
+        .replace(numericCommit, blank)
         .replace(characterReference, blank)
         .replace(issueOrColor, blank)
         .replace(mention, (s, before, ref, index) => {
@@ -323,7 +358,7 @@ function reporter(context, options = {}) {
                 }
 
                 if (typeof maxArabicNumeralDigits === "number") {
-                    const source = textForNumbers(node, text, Syntax, definitions);
+                    const { source, splitStarts } = textForNumbers(node, text, Syntax, definitions);
                     reportMatches({
                         source,
                         pattern: /[.．]?[0-9０-９]+(?:[,，.．][0-9０-９]+)*/g,
@@ -342,7 +377,8 @@ function reporter(context, options = {}) {
                             const next = text.slice(range[1]).search(/[^\s*_~]/);
                             const hiddenUnit = next >= 0 && source[range[1] + next] === " " &&
                                 /[\[!&<`]/.test(text[range[1] + next]);
-                            if (/[,，]/.test(s) || extra || hasUnit || hiddenUnit || isSplitNumber(text, range)) return null;
+                            if (/[,，]/.test(s) || extra || hasUnit || hiddenUnit ||
+                                splitStarts.has(range[0]) || isSplitNumber(text, range)) return null;
                             // 整数部がない場合、文末のピリオドと区別できなければ修正しない。
                             if (!integer && range[0] > 0 && !/[\s*_~+＋−=＝:：、,，(（\[［「『-]/.test(text[range[0] - 1])) return null;
                             return fixer.replaceTextRange(range, toKanjiNumber(s, integer, fraction));

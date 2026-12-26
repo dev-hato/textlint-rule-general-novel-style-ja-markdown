@@ -34,6 +34,36 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 [旧版] [新版](docs/v456.md) は789件。",
+            output: "　#123 [旧版] [新版](docs/v456.md) は七百八十九件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 [前半123] [後半456] と789件\n\n[後半456]: /docs/123",
+            output: "　#123 [前半百二十三] [後半456] と七百八十九件\n\n[後半456]: /docs/123",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 と user123@1234567 の合計 456件。",
+            output: "　#123 と user123@1234567 の合計 四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 の合計は [12](u)345円と [1.](u)234円。",
+            output: "　#123 の合計は [12](u)345円と [1.](u)234円。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 [doc123] は456件。\n\n> [doc123]:\n>   /docs/123",
+            output: "　#123 [doc123] は四百五十六件。\n\n> [doc123]:\n>   /docs/123",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 [doc123] [未定] は456件。\n\n[doc123]: /docs/123",
+            output: "　#123 [doc123] [未定] は四百五十六件。\n\n[doc123]: /docs/123",
+            errors: [{ message }]
+        },
+        {
             text: "　[説明][doc123] は789件。\n\n- [doc123]: docs/123#456\n  \"統計\n  第456版\"",
             output: "　[説明][doc123] は七百八十九件。\n\n- [doc123]: docs/123#456\n  \"統計\n  第456版\"",
             errors: [{ message }]
