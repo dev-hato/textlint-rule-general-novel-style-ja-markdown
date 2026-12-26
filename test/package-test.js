@@ -9,6 +9,7 @@ const message = "2桁を超えるアラビア数字が使われています";
 
 const cases = {
     valid: [
+        "　#123 のコミット 123456a と 123456d、commit 12345cc、SHA 1234567",
         "　座標は1,2,3の順です。",
         "　単価は @123円。",
         "　#123 の残高は−百二十三円、先月は−千二百円。",
@@ -32,6 +33,21 @@ const cases = {
         }
     ],
     invalid: [
+        {
+            text: "　#123 と //例え.テスト/dir123?x=456 と //host/資料（最新版）/2024/a123 は456件。",
+            output: "　#123 と //例え.テスト/dir123?x=456 と //host/資料（最新版）/2024/a123 は四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と postgres://user:pass@example.com:5432/db123 は456件。",
+            output: "　#123 と postgres://user:pass@example.com:5432/db123 は四百五十六件。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と mailto:user123@example.com?cc=user456@example.com&subject=789 は456件。",
+            output: "　#123 と mailto:user123@example.com?cc=user456@example.com&subject=789 は四百五十六件。",
+            errors: [{ message }]
+        },
         {
             text: "　#123 の宛先は user123@www.example.com と user123@例.jp で全456件。",
             output: "　#123 の宛先は user123@www.example.com と user123@例.jp で全四百五十六件。",

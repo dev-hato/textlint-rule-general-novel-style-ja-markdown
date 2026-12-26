@@ -61,11 +61,12 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     ];
     const references = [Syntax.LinkReference || "linkReference", Syntax.ImageReference || "imageReference"];
     const htmlStarts = new Map();
+    const autoLinks = [];
     function hideMarkup(node) {
-        // git@host:path や mailto: の一部だけが自動リンクになるので後段で処理する。
-        if (node.type === Syntax.Link && node.url === "mailto:" + node.raw) {
-            const start = node.range[0] - paragraph.range[0];
-            if (/^git@/i.test(node.raw) || /mailto:$/i.test(text.slice(Math.max(0, start - 7), start))) return;
+        // URLの一部分だけが自動リンクになることがある。URL全体を調べてから隠す。
+        if (node.type === Syntax.Link && node.raw && !/^[<\[]/.test(node.raw)) {
+            autoLinks.push(node.range);
+            return;
         }
         // インラインHTMLでは開始タグと終了タグの間が通常のテキストになる。
         if (node.type === Syntax.Html) {
@@ -94,24 +95,30 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
 
     hideMarkup(paragraph);
     hideURLs(chars);
+    autoLinks.forEach(([start, end]) => {
+        chars.fill(" ", start - paragraph.range[0], end - paragraph.range[0]);
+    });
     return hideReferences(chars.join(""));
 }
 
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
 function hideURLs(chars) {
     const source = chars.join("");
-    const urlStart = /\/\/(?=[\w\[])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|git@[\w.-]+:)/gi;
-    const separator = /[\s<>"“”‘’＜＞（）、。「」『』【】〈〉《》〔〕［］｛｝，．！？：；]/;
+    const urlStart = /\/\/(?=[^\s/])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|git@[\w.-]+:)/gi;
+    const open = "([（［｛「『【〈《〔＜“‘";
+    const close = ")]）］｝」』】〉》〕＞”’";
+    const separator = /[\s<>"]/;
     let match;
     while ((match = urlStart.exec(source))) {
         if (source[match.index - 1] === "@") continue;
-        let parens = 0, brackets = 0;
+        const stack = [];
         let end = urlStart.lastIndex;
         while (end < source.length && !separator.test(source[end])) {
-            if (source[end] === "(") parens++;
-            if (source[end] === "[") brackets++;
-            if (source[end] === ")" && --parens < 0) break;
-            if (source[end] === "]" && --brackets < 0) break;
+            const c = source[end];
+            if (!stack.length && /[、。，．！？：；]/.test(c)) break;
+            const opening = open.indexOf(c);
+            if (opening >= 0) stack.push(close[opening]);
+            else if (close.indexOf(c) >= 0 && stack.pop() !== c) break;
             end++;
         }
         chars.fill(" ", match.index, end);
@@ -140,7 +147,10 @@ function hideReferences(source) {
             return before + blank(ref);
         })
         .replace(commit, (ref, index, source) => {
-            if (/^\d+$/.test(ref) || (ref.length < 40 && /^\d+(?:cc|cd|db|[abcf])$/i.test(ref))) return ref;
+            const before = source.slice(Math.max(0, index - 24), index);
+            if (/(?:コミット|\bcommit|\bsha(?:-?1)?)\s*[:：]?\s*$/i.test(before)) return blank(ref);
+            const quantity = /^\d+(?:cc|cd|db)$/i.test(ref) || /^\d+[ABCF]$/.test(ref);
+            if (/^\d+$/.test(ref) || (ref.length < 40 && quantity)) return ref;
             if (/[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index))) return ref;
             return blank(ref);
         });
