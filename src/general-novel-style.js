@@ -105,8 +105,8 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     autoLinks.forEach(([start, end]) => {
         body.fill(" ", start - paragraph.range[0], end - paragraph.range[0]);
     });
-    // 文末や略記のピリオドを残す。数字・空白・符号・区切りの直後だけ小数点を認める。
-    return body.join("").replace(/([^\d０-９\s+＋−=＝:：、,，(（\[［「『-])[.．](?=[0-9０-９])/g, "$1 ");
+    // No.123 のような略記や連続したピリオドを小数点として読み取らない。
+    return body.join("").replace(/([a-zａ-ｚＡ-Ｚ.．])[.．](?=[0-9０-９])/gi, "$1 ");
 }
 
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
@@ -144,7 +144,7 @@ function hideReferences(source) {
     // 区切り文字の多い長文で同じ範囲を繰り返し検索しないように、前方の探索を制限する。
     const repository = /\b[\w-]{1,39}\/[\w.-]{1,100}(?:#\d+|@[a-f\d]{7,40}\b)/gi;
     const issueOrColor = /#(?:[a-f\d]{8}\b|[a-f\d]{6}\b|[a-f\d]{3,4}\b|\d+)|\bGH-\d+/gi;
-    const address = /[\w.!#$%&'*+\/=?^`{|}~-]{1,64}@(?:(?:[\w\u3040-\u30ff\u3400-\u9fff-]+\.)+[a-z\u3040-\u30ff\u3400-\u9fff][\w-]*|(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b)/gi;
+    const address = /(?:"(?:[^"\\\r\n]|\\.){1,64}"|[\w.!#$%&'*+\/=?^`{|}~-]{1,64})@(?:\[[a-f\d:.]+\]|(?:[\w\u3040-\u30ff\u3400-\u9fff-]+\.)+[a-z\u3040-\u30ff\u3400-\u9fff][\w-]*|(?=[a-f\d]{7,40}\b)\d*[a-f][a-f\d]*\b)/gi;
     const mention = /(^|[^\w@])(@[\w-]+(?:\/[\w-]+)?)/g;
     // 短い16進数のうち、数字だけの値や単位付きの量、小数の一部は本文とみなす。
     const commit = /\b[a-f\d]{7,40}\b/gi;
@@ -160,7 +160,7 @@ function hideReferences(source) {
         })
         .replace(commit, (ref, index, source) => {
             const before = source.slice(Math.max(0, index - 24), index);
-            if (/(?:コミット|\bcommit|\bsha(?:-?1)?)\s*[:：]?\s*$/i.test(before)) return blank(ref);
+            if (/(?:コミット|\bcommit|\bsha(?:-?1)?)(?:ID|ハッシュ)?[はがの\s*_~:：]*$/i.test(before)) return blank(ref);
             const quantity = /^\d+(?:cc|cd|db)$/i.test(ref) || /^\d+[ABCF]$/.test(ref);
             if (/^\d+$/.test(ref) || (ref.length < 40 && quantity)) return ref;
             if (/[0-9０-９][.．]/.test(source.slice(Math.max(0, index - 2), index))) return ref;
@@ -190,6 +190,11 @@ function reporter(context, options = {}) {
             definitions.clear();
             function collect(node) {
                 if (node.type === (Syntax.Definition || "definition")) definitions.add(node.identifier.trim());
+                // 旧パーサーでは引用内の参照定義も通常の段落になる。
+                if (node.type === Syntax.Paragraph && node.children && node.children.length >= 2) {
+                    const [label, suffix] = node.children;
+                    if (label.identifier && /^:/.test(suffix.raw)) definitions.add(label.identifier.trim());
+                }
                 if (node.children) node.children.forEach(collect);
             }
             collect(root);
@@ -307,7 +312,11 @@ function reporter(context, options = {}) {
                             // 桁区切りや列挙、複数の小数点、既存の位がある場合は指摘だけにする。
                             const [integer, fraction, extra] = s.split(/[.．]/);
                             const hasUnit = /^[\s*_~]*[十百千万億兆京垓]/.test(source.slice(range[1]));
-                            if (/[,，]/.test(s) || extra || hasUnit) return null;
+                            // リンクの表示名や文字参照に位が隠れていることがある。
+                            const hiddenUnit = integer.length > 4 && /^[\s*_~]*(?:\[|&#|<)/.test(text.slice(range[1]));
+                            if (/[,，]/.test(s) || extra || hasUnit || hiddenUnit) return null;
+                            // 整数部がない場合、文末のピリオドと区別できなければ修正しない。
+                            if (!integer && range[0] > 0 && !/[\s*_~+＋−=＝:：、,，(（\[［「『-]/.test(source[range[0] - 1])) return null;
                             return fixer.replaceTextRange(range, toKanjiNumber(s, integer, fraction));
                         },
                     });

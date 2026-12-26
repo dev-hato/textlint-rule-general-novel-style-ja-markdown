@@ -34,6 +34,26 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 の修正コミットは 1234567 です。コミット **1234567** で456件修正。",
+            output: "　#123 の修正コミットは 1234567 です。コミット **1234567** で四百五十六件修正。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 は100000[万円](u)と100000&#x4E07;円です。",
+            output: "　#123 は100000[万円](u)と100000&#x4E07;円です。",
+            errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 のメールは \"foo123\"@example.com と foo123@[192.0.2.1] で456件です。",
+            output: "　#123 のメールは \"foo123\"@example.com と foo123@[192.0.2.1] で四百五十六件です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　#123 と [詳細][abc123] と [abc123] は456件。\n\n> [abc123]: https://example.org",
+            output: "　#123 と [詳細][abc123] と [abc123] は四百五十六件。\n\n> [abc123]: https://example.org",
+            errors: [{ message }]
+        },
+        {
             text: "　#123 で github.com/owner/repo/blob/main/__tests__/2024/test.js と //example.com/__tests__/123.md を456件確認。",
             output: "　#123 で github.com/owner/repo/blob/main/__tests__/2024/test.js と //example.com/__tests__/123.md を四百五十六件確認。",
             errors: [{ message }]
@@ -44,9 +64,19 @@ const cases = {
             errors: [{ message }, { message }]
         },
         {
-            text: "　残りは...123件です。先着順です．123人が参加しました。",
-            output: "　残りは...百二十三件です。先着順です．百二十三人が参加しました。",
+            text: "　残りは...123件です。",
+            output: "　残りは...百二十三件です。",
+            errors: [{ message }]
+        },
+        {
+            text: "　先着順です．123人が参加しました。値は.125秒。",
+            output: "　先着順です．123人が参加しました。値は.125秒。",
             errors: [{ message }, { message }]
+        },
+        {
+            text: "　#123 の打率は **.345** です。",
+            output: "　#123 の打率は **〇・三四五** です。",
+            errors: [{ message }]
         },
         {
             text: "　#123 と **100000**万円 と 100000 万円 と .123.456",
