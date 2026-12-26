@@ -104,23 +104,26 @@ function textForNumbers(paragraph, text, Syntax, definitions) {
     autoLinks.forEach(([start, end]) => {
         body.fill(" ", start - paragraph.range[0], end - paragraph.range[0]);
     });
-    return body.join("");
+    // No.123 のような英字に続くピリオドは小数点ではない。
+    return body.join("").replace(/([a-zａ-ｚＡ-Ｚ])[.．](?=[0-9０-９])/gi, "$1 ");
 }
 
 // URLを囲む括弧で走査を止める。直後の本文と次のURLは別々に扱う。
 function hideURLs(chars) {
     const source = chars.join("");
-    const urlStart = /\/\/(?=[^\s/])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|(?:[\w-]{1,63}\.){1,10}[a-z]{2,63}\/|git@[\w.-]+:)/gi;
-    const open = "([（［｛「『【〈《〔＜“‘";
-    const close = ")]）］｝」』】〉》〕＞”’";
+    const urlStart = /\/\/(?=[^\s/])|\b(?:[a-z][a-z\d+.-]{0,31}:\/\/|(?:mailto|tel|sms|news|urn|data|magnet):|www\.|(?:(?:[\w-]{1,63}\.){1,10}[a-z]{2,63}|localhost|(?:\d{1,3}\.){3}\d{1,3})(?=\/|:\d|[?#])|git@[\w.-]+:)/gi;
+    const open = "([{（［｛「『【〈《〔＜“‘";
+    const close = ")]}）］｝」』】〉》〕＞”’";
     const separator = /[\s<>"]/;
     let match;
     while ((match = urlStart.exec(source))) {
         if (source[match.index - 1] === "@") continue;
         const stack = [];
+        const quoted = source[match.index - 1] === "'";
         let end = urlStart.lastIndex;
         while (end < source.length && !separator.test(source[end])) {
             const c = source[end];
+            if (quoted && c === "'") break;
             if (!stack.length && /[、。，．！？：；]/.test(c)) break;
             const opening = open.indexOf(c);
             if (opening >= 0) stack.push(close[opening]);
@@ -279,7 +282,7 @@ function reporter(context, options = {}) {
 
                 if (appropriateUseOfMinusSign) {
                     reportMatches({
-                        pattern: /−(?![0-9０１２３４５６７８９〇一二三四五六七八九十百千])/g,
+                        pattern: /−(?![0-9０１２３４５６７８９〇一二三四五六七八九十百千]|[.．][0-9０-９])/g,
                         message: "マイナス記号(−)の直後が数字ではありません",
                         fixer:   (range, s) => fixer.replaceTextRange(range, "ー"),
                     });
@@ -288,7 +291,7 @@ function reporter(context, options = {}) {
                 if (typeof maxArabicNumeralDigits === "number") {
                     reportMatches({
                         source: textForNumbers(node, text, Syntax, definitions),
-                        pattern: /([0-9０-９]+(?:[,，.．][0-9０-９]+)*|[.．][0-9０-９]+)/g,
+                        pattern: /[.．]?[0-9０-９]+(?:[,，.．][0-9０-９]+)*/g,
                         test: s => {
                             const integer = s.split(/[.．]/, 1)[0];
                             if (/^[0-9０-９]{1,3}(?:[,，][0-9０-９]{3})+$/.test(integer) &&
@@ -299,7 +302,8 @@ function reporter(context, options = {}) {
                         fixer: (range, s) => {
                             // 桁区切りや列挙、複数の小数点、既存の位がある場合は指摘だけにする。
                             const [integer, fraction, extra] = s.split(/[.．]/);
-                            if (/[,，]/.test(s) || extra || /[十百千万億兆京垓]/.test(text.charAt(range[1]))) return null;
+                            const hasUnit = /^[\s*_~]*[十百千万億兆京垓]/.test(text.slice(range[1]));
+                            if (/[,，]/.test(s) || extra || hasUnit) return null;
                             return fixer.replaceTextRange(range, toKanjiNumber(s, integer, fraction));
                         },
                     });

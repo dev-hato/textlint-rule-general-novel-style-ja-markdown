@@ -34,6 +34,26 @@ const cases = {
     ],
     invalid: [
         {
+            text: "　#123 と **100000**万円 と 100000 万円 と .123.456",
+            output: "　#123 と **100000**万円 と 100000 万円 と .123.456",
+            errors: [{ message }, { message }, { message }]
+        },
+        {
+            text: "　#123 と {ssh://example.com/123}は789件と 'ssh://example.com/123'は456件、github.com?issue=456 は789件。",
+            output: "　#123 と {ssh://example.com/123}は七百八十九件と 'ssh://example.com/123'は四百五十六件、github.com?issue=456 は七百八十九件。",
+            errors: [{ message }, { message }, { message }]
+        },
+        {
+            text: "　項目No.123、値は−.125と−．１２５です。",
+            output: "　項目No.百二十三、値は−〇・一二五と−〇・一二五です。",
+            errors: [{ message }, { message }, { message }]
+        },
+        {
+            text: "　#123 と github.com:443/org123/repo456/issues/789 と localhost:8080 と 127.0.0.1:3000 は456件。",
+            output: "　#123 と github.com:443/org123/repo456/issues/789 と localhost:8080 と 127.0.0.1:3000 は四百五十六件。",
+            errors: [{ message }]
+        },
+        {
             text: "　#123 の接続先は192.168.1.1です。",
             output: "　#123 の接続先は192.168.1.1です。",
             errors: [{ message }]
